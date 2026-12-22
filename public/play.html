@@ -35,6 +35,7 @@ main.live{justify-content:flex-start;gap:8px}main.live #sc{margin-top:-4px}main.
 main.live .big{font-size:clamp(38px,13vw,64px)}
 #st{display:flex;justify-content:space-between;gap:10px;font-weight:800;font-size:20px}
 .tops{text-align:left;margin:4px auto 0;width:min(100%,340px)}.tops div{display:flex;justify-content:space-between;gap:10px;background:#fff;border-radius:10px;padding:4px 12px;margin-top:5px}
+main.gone #ctl{justify-content:flex-start}main.gone .col button{background:#0000001f;color:#23130a;box-shadow:none;opacity:.75}main.gone .col button.dim{opacity:.3}main.gone .col{flex:.6}main.gone #i{font-weight:800}
 main.card #sc{height:30dvh;width:100%;margin:0}
 @media(orientation:landscape) and (max-height:520px){main.live{flex-direction:row;gap:14px}main.live #sc,main.live.qz #sc{width:52%;height:100%;margin:0;border-radius:16px}}
 </style></head><body><div id="app"><header id="hd"></header><main id="m"></main></div><div id="net">Mất kết nối, đang nối lại…</div>
@@ -78,7 +79,7 @@ function joinView(){
   const go=()=>{const n=$('nm').value.trim();if(!n)return $('nm').focus();$('nm').blur();tx({t:'join',name:n})};
   $('go').onclick=go;$('nm').onkeydown=e=>{if(e.key==='Enter')go()};
 }
-const R={tug:['Kéo co','Bấm thật nhanh! Cả đội cùng kéo.'],duck:['Đua vịt','Bấm luân phiên chân TRÁI rồi chân PHẢI để vịt bơi.'],buff:['Trâu ngủ, trâu thức','Trâu ngủ thì bấm thật nhanh để chạy. Trâu thức thì DỪNG TAY ngay!'],quiz:['Ai sống sót?','Chọn A hoặc B. Sai là bị loại, nhưng vẫn trả lời tiếp để lấy điểm.']};
+const R={tug:['Kéo co','Bấm thật nhanh! Cả đội cùng kéo.'],duck:['Đua vịt','Bấm luân phiên chân TRÁI rồi chân PHẢI để vịt bơi.'],buff:['Trâu ngủ, trâu thức','Trâu ngủ thì bấm thật nhanh để chạy. Trâu thức thì DỪNG TAY ngay!'],quiz:['Ai sống sót?','Chọn A hoặc B. Sai một câu là dừng cuộc chơi! Mỗi câu đúng được 10 điểm.']};
 function press(b,fn){b.addEventListener('pointerdown',e=>{e.preventDefault();b.classList.add('dn');fn()});for(const k of['pointerup','pointercancel','pointerleave'])b.addEventListener(k,()=>b.classList.remove('dn'))}
 function render(){
   const q=S.quiz,v=[S.phase,S.game,q?q.i+(q.show?'s':''):'',S.phase==='play'&&S.game!=='quiz'&&S.fin?'f':''].join();
@@ -119,7 +120,7 @@ function build(q){
   if(S.game==='tug'){m.innerHTML='<p id="i"></p><button class="big" id="b">KÉO!</button>';press($('b'),()=>{taps++;buzz(12)})}
   else if(S.game==='quiz'){
     m.innerHTML=`<p id="i"></p><h1 style="font-size:clamp(21px,6vw,30px)">${esc(q.q)}</h1><div class="col"><button class="A" id="o0">${esc(q.o[0])}</button><button class="B" id="o1">${esc(q.o[1])}</button></div>`;
-    [0,1].forEach(k=>$('o'+k).onpointerdown=e=>{e.preventDefault();if(S.ans<0&&!S.quiz.show){tx({t:'ans',i:k});buzz(20)}})}
+    [0,1].forEach(k=>$('o'+k).onpointerdown=e=>{e.preventDefault();if(S.alive&&S.ans<0&&!S.quiz.show){tx({t:'ans',i:k});buzz(20)}})}
   else if(S.fin){m.innerHTML=`<div class="num">${S.fin}</div><h1>Bạn đã về đích!</h1><p>Xem mọi người đua tiếp nhé</p>`;buzz([60,60,60,60,200])}
   else if(S.game==='duck'){
     m.innerHTML='<div class="two"><button id="l">TRÁI</button><button id="r">PHẢI</button></div>';
@@ -137,8 +138,9 @@ function update(q){
   if(S.game==='buff'&&!S.fin){$('i').textContent=S.red?(S.hit?'Bị bắt! Lùi lại':'TRÂU THỨC! DỪNG TAY!'):'Trâu ngủ, chạy đi!';
     if(S.red&&!wasRed)buzz(200);if(S.hit&&!wasHit)buzz([100,50,100,50,100]);wasHit=S.hit;wasRed=S.red}
   if(q){
-    $('i').textContent=q.show?(S.ans===q.c?'Chính xác! +10':S.ans<0?'Bạn chưa kịp chọn':'Sai mất rồi!')+(S.alive?'':' (đã bị loại)'):(S.alive?`Câu ${q.i}`:`Câu ${q.i}: đã bị loại, vẫn được cộng điểm`);
-    [0,1].forEach(k=>{const b=$('o'+k);b.classList.toggle('pick',S.ans===k);b.classList.toggle('dim',q.show?k!==q.c:S.ans>=0&&S.ans!==k)})}
+    const gone=!S.alive&&!(q.show&&S.lost);m.classList.toggle('gone',gone);
+    $('i').textContent=gone?`Bạn đã bị loại với ${S.ok} câu đúng. Xem mọi người chơi tiếp nhé!`:q.show?(S.ans===q.c?'Chính xác! +10':(S.ans<0?'Bạn chưa kịp chọn.':'Sai mất rồi!')+(S.alive?' Nhưng cả làng cùng sai nên được hồi sinh!':' Bạn bị loại.')):`Câu ${q.i}`;
+    [0,1].forEach(k=>{const b=$('o'+k);b.classList.toggle('pick',S.ans===k);b.classList.toggle('dim',q.show?k!==q.c:S.ans>=0&&S.ans!==k);b.disabled=gone})}
 }
 setInterval(()=>{if(taps){tx({t:'tap',n:taps});taps=0}},100);
 setInterval(()=>{if(S.phase==='intro'&&$('cd')){S.left-=200;update()}},200);

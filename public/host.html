@@ -131,8 +131,8 @@ function render(){
     $('rest').textContent=r.slice(3,10).map((p,i)=>(i+4)+'. '+p[1]+' ('+p[3]+')').join('   ')}
 }
 let qk='';
-function quiz(){const q=S.quiz,al=S.ps.filter(p=>p[6]&&p[9]).length,an=S.ps.filter(p=>p[6]&&p[10]).length,k=q.i+''+q.show;
-  $('lead').textContent=`Còn sống: ${al}/${S.on} người`;$('qinfo').textContent=`Câu ${q.i}: ${an}/${S.on} người đã chọn`;
+function quiz(){const q=S.quiz,al=S.ps.filter(p=>p[6]&&p[9]).length,an=S.ps.filter(p=>p[6]&&p[9]&&p[10]).length,k=q.i+''+q.show;
+  $('lead').textContent=`Còn sống: ${al}/${S.on} người`;$('qinfo').textContent=`Câu ${q.i}: `+(q.show?q.cnt[0]+q.cnt[1]+' người đã chọn':`${an}/${al} người đã chọn`);
   if(k===qk)return;qk=k;$('qq').textContent=q.q;$('qn').textContent=q.show?q.note:'\u00a0';
   [0,1].forEach(i=>{const e=$('o'+i);e.textContent=q.o[i];if(q.show){const s=document.createElement('small');s.textContent=q.cnt[i]+' người chọn';e.append(s)}e.classList.toggle('dim',q.show&&i!==q.c)});
   q.show?beep(300,.3,0,'sawtooth'):beep(700,.15)}

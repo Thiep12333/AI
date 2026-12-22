@@ -87,7 +87,7 @@ function addPlayer(name, bot) {
   return p;
 }
 function fresh(p, late) {
-  return { x: 0, taps: 0, fin: 0, caught: 0, hit: false, alive: !late, ans: -1, ok: 0, pts: 0, rank: 0, budget: MAX_RATE, bt: now(), skill: 4 + Math.random() * 5, acc: 0 };
+  return { x: 0, taps: 0, fin: 0, caught: 0, hit: false, alive: !late, out: -1, ans: -1, ok: 0, pts: 0, rank: 0, budget: MAX_RATE, bt: now(), skill: 4 + Math.random() * 5, acc: 0 };
 }
 
 function start(g) {
@@ -113,11 +113,11 @@ function nextQ() {
 function reveal() {
   G.show = true; until = now() + Q_SHOW;
   const c = G.qs[G.i].c, was = active().filter(p => p.r.alive);
-  G.cnt = [0, 1].map(k => active().filter(p => p.r.ans === k).length);
-  for (const p of active()) if (p.r.ans === c) p.r.ok++;
+  G.cnt = [0, 1].map(k => was.filter(p => p.r.ans === k).length);
+  for (const p of was) if (p.r.ans === c) p.r.ok++; // chỉ người còn sống được trả lời và tính điểm
   const left = was.filter(p => p.r.ans === c);
   if (!left.length && was.length) G.note = 'Cả làng cùng sai: tất cả được hồi sinh!';
-  else { for (const p of list()) if (p.r.alive && p.r.ans !== c) p.r.alive = false; G.note = was.length - left.length + ' người bị loại, còn ' + left.length + ' người'; }
+  else { for (const p of list()) if (p.r.alive && p.r.ans !== c) { p.r.alive = false; p.r.out = G.i; } G.note = was.length - left.length + ' người bị loại, còn ' + left.length + ' người'; }
 }
 function finish() {
   phase = 'result'; until = 0;
@@ -178,7 +178,7 @@ const timer = setInterval(() => {
       if (t >= until || active().every(p => p.r.fin)) return finish();
     }
     if (game === 'quiz') {
-      if (!G.show && (t >= until || active().every(p => p.r.ans >= 0))) { reveal(); push(); sendWorld(); }
+      if (!G.show && (t >= until || active().every(p => !p.r.alive || p.r.ans >= 0))) { reveal(); push(); sendWorld(); }
       else if (G.show && t >= until) {
         if ((!G.solo && active().filter(p => p.r.alive).length <= 1) || G.i + 1 >= G.qs.length) return finish();
         nextQ(); push();
@@ -194,7 +194,7 @@ function bot(p, t) {
   const r = p.r;
   if (game === 'tug' || game === 'duck' || (game === 'buff' && !G.red)) { r.acc += r.skill * DT / 1000 * (0.5 + Math.random()); const n = Math.floor(r.acc); r.acc -= n; if (n) tap(p, n); }
   if (game === 'buff' && G.red && t < G.check + 300 && Math.random() < 0.05) tap(p, 1);
-  if (game === 'quiz' && !G.show && r.ans < 0 && t > r.bAt) r.ans = Math.random() < 0.68 ? G.qs[G.i].c : 1 - G.qs[G.i].c;
+  if (game === 'quiz' && !G.show && r.alive && r.ans < 0 && t > r.bAt) r.ans = Math.random() < 0.68 ? G.qs[G.i].c : 1 - G.qs[G.i].c;
 }
 
 /* ---------- Gửi dữ liệu ---------- */
@@ -206,7 +206,7 @@ function send(p) {
   if (!p.ws) return; const r = p.r;
   const o = { t: 's', id: p.id, on: active().length, phase, game, left: Math.max(0, until - now()), name: p.name, team: p.team, tn: teams[p.team], score: p.score, place: rankMap.get(p.id), n: list().filter(q => q.on || q.score).length, x: r.x, taps: r.taps, fin: r.fin, caught: r.caught, hit: r.hit, alive: r.alive, ans: r.ans, pts: r.pts, rank: r.rank };
   if (phase === 'play' && game === 'buff') o.red = G.red;
-  if (phase === 'play' && game === 'quiz') o.quiz = qInfo();
+  if (phase === 'play' && game === 'quiz') { o.quiz = qInfo(); o.lost = r.out === G.i; o.ok = r.ok; }
   if (phase === 'result') { o.win = G.win; o.top = G.top; }
   out(p.ws, o);
 }
@@ -254,7 +254,7 @@ function player(ws) {
       out(ws, { t: 'token', token: p.token }); if (phase === 'play' || phase === 'intro') enlist(p); send(p); if (phase !== 'play') sendHosts();
     } else if (!p || p.ws !== ws) return;
     else if (m.t === 'tap') tap(p, m.n);
-    else if (m.t === 'ans') { if (phase === 'play' && game === 'quiz' && !G.show && p.r.ans < 0 && (m.i === 0 || m.i === 1)) { p.r.ans = m.i; send(p); } }
+    else if (m.t === 'ans') { if (phase === 'play' && game === 'quiz' && !G.show && p.r.alive && p.r.ans < 0 && (m.i === 0 || m.i === 1)) { p.r.ans = m.i; send(p); } }
   });
   ws.on('close', () => { if (p && p.ws === ws) { p.ws = null; p.on = false; if (phase !== 'play') sendHosts(); } });
 }

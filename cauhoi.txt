@@ -1,5 +1,5 @@
 # Mỗi dòng một câu:  Câu hỏi | Đáp án A | Đáp án B | A hoặc B (đáp án đúng)
-# Dòng bắt đầu bằng # sẽ bị bỏ qua. Hãy thay bằng câu hỏi về chính tập thể của bạn!
+# Dòng bắt đầu bằng # sẽ bị bỏ qua. Thứ tự câu và vị trí A/B được xáo ngẫu nhiên mỗi ván.
 Con bạch tuộc có mấy trái tim? | 1 | 3 | B
 Con gì càng to càng nhỏ? | Con cua | Con voi | A
 Tháng nào có ngày 28? | Chỉ tháng 2 | Tất cả các tháng | B
@@ -9,6 +9,44 @@ Hành tinh nào nóng hơn? | Sao Kim | Sao Thủy | A
 Việt Nam giáp nước nào? | Thái Lan | Campuchia | B
 Mắt đà điểu to hơn não của nó? | Đúng | Sai | A
 Nước nào đông dân hơn? | Thái Lan | Việt Nam | B
-Chim cánh cụt sống ở đâu? | Nam Cực | Bắc Cực | A
 Sông nào dài hơn? | Sông Mê Kông | Sông Nin | B
 Đỉnh Fansipan cao hơn 3.000 mét? | Đúng | Sai | A
+Con nhện có mấy chân? | 6 | 8 | B
+Con kiến có mấy chân? | 6 | 8 | A
+Ngọc trai được lấy từ con gì? | Con trai | Con cua | A
+Một tạ sắt và một tạ bông, bên nào nặng hơn? | Sắt | Bằng nhau | B
+Củ khoai tây là phần nào của cây? | Rễ | Thân | B
+Cái gì truyền đi nhanh hơn? | Ánh sáng | Âm thanh | A
+Hành tinh nào lớn nhất hệ Mặt Trời? | Sao Thổ | Sao Mộc | B
+Mặt Trời là gì? | Hành tinh | Ngôi sao | B
+Thủ đô của nước Úc là gì? | Sydney | Canberra | B
+Thủ đô của Thổ Nhĩ Kỳ là gì? | Ankara | Istanbul | A
+Nước nào có hình chiếc ủng? | Ý | Tây Ban Nha | A
+Đại dương nào lớn nhất? | Thái Bình Dương | Đại Tây Dương | A
+Sa mạc Sahara nằm ở châu nào? | Châu Á | Châu Phi | B
+Tháp Eiffel nằm ở thành phố nào? | Paris | London | A
+Kim tự tháp Giza nằm ở nước nào? | Mexico | Ai Cập | B
+Ai viết Truyện Kiều? | Nguyễn Du | Nguyễn Trãi | A
+Ai viết Bình Ngô đại cáo? | Nguyễn Du | Nguyễn Trãi | B
+Vịnh Hạ Long thuộc tỉnh nào? | Quảng Ninh | Thanh Hóa | A
+Hang Sơn Đoòng nằm ở nước nào? | Lào | Việt Nam | B
+Vua nào dời đô về Thăng Long? | Lý Thái Tổ | Lê Lợi | A
+Trong 12 con giáp, Trung Quốc dùng con gì thay cho Mèo? | Con thỏ | Con cáo | A
+Đàn bầu có mấy dây? | 1 | 3 | A
+Đàn guitar thông thường có mấy dây? | 4 | 6 | B
+Mỗi đội bóng đá có mấy người trên sân? | 10 | 11 | B
+Mỗi bên cờ vua có bao nhiêu quân? | 16 | 18 | A
+Con gì đập thì sống, không đập thì chết? | Con tim | Con cá | A
+Con gì chở được khúc gỗ lớn mà không giữ nổi hòn sỏi? | Con sông | Con kiến | A
+Bệnh gì khiến bác sĩ phải "bó tay"? | Gãy tay | Đau đầu | A
+Cái gì của bạn mà người khác dùng nhiều hơn bạn? | Cái tên | Đôi dép | A
+Có 3 quả táo, bạn lấy đi 2 quả. Bạn có mấy quả? | 1 | 2 | B
+Hươu cao cổ có mấy đốt sống cổ? | 7, bằng con người | 21, gấp ba con người | A
+Gấu trúc chủ yếu ăn gì? | Tre, trúc | Cá | A
+Con nào chạy nhanh hơn? | Báo săn | Sư tử | A
+Ở loài cá ngựa, con nào mang thai? | Con đực | Con cái | A
+Con ong đốt người là ong gì? | Ong đực | Ong cái | B
+Con dơi là loài gì? | Chim | Thú | B
+Kim cương được tạo thành từ nguyên tố nào? | Carbon | Sắt | A
+Khí nào có nhiều nhất trong không khí? | Oxy | Nitơ | B
+Nước đóng băng ở bao nhiêu độ C? | 0 độ | 10 độ | A

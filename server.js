@@ -1,5 +1,5 @@
 // Hội Làng 100 - bản trực tuyến nhiều phòng. Chạy: npm start
-const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
 const PORT = +process.env.PORT || 3000;
@@ -8,7 +8,7 @@ const MAX_ROOMS = 40, ROOM_IDLE = 2 * 3600e3;
 const QDEFAULT = fs.readFileSync(path.join(__dirname, 'cauhoi.txt'), 'utf8');
 const FILES = {
   '/': ['play.html', 'text/html; charset=utf-8'], '/host': ['host.html', 'text/html; charset=utf-8'],
-  '/qr.js': ['qr.js', 'text/javascript'],
+  '/qr.js': ['qr.js', 'text/javascript'], '/scene.js': ['scene.js', 'text/javascript; charset=utf-8'],
   '/b6v.woff2': ['b6v.woff2', 'font/woff2'], '/b6l.woff2': ['b6l.woff2', 'font/woff2'],
   '/b8v.woff2': ['b8v.woff2', 'font/woff2'], '/b8l.woff2': ['b8l.woff2', 'font/woff2'],
 };
@@ -30,6 +30,7 @@ const DUCK_TIME = 45000, DUCK_TAPS = 130;
 const BUFF_TIME = 60000, BUFF_TAPS = 110; // số lần bấm để tới đích
 const GRACE = 1000;               // thời gian kịp dừng tay khi trâu thức
 const Q_TIME = 10000, Q_SHOW = 5000;
+const Q_MAX = 15;                // tối đa số câu mỗi ván (chọn ngẫu nhiên từ bộ câu hỏi)
 const MAX_RATE = 15;             // tối đa số lần bấm mỗi giây được tính
 
 /* ---------- Một phòng chơi ---------- */
@@ -48,6 +49,30 @@ function questions() {
       .filter(l => l && l[0] !== '#').map(l => l.split('|').map(s => s.trim()))
       .filter(a => a.length === 4 && a[0] && a[1] && a[2] && /^[ab]$/i.test(a[3]))
       .map(a => ({ q: a[0], o: [a[1], a[2]], c: a[3].toUpperCase() === 'A' ? 0 : 1 }));
+}
+
+const mix = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const asked = new Set();         // câu đã hỏi trong phòng này
+function deck() {                // xáo ngẫu nhiên, câu chưa hỏi lên trước
+  const all = mix(questions()); let fresh = all.filter(q => !asked.has(q.q));
+  if (!fresh.length) { asked.clear(); fresh = all; }
+  return [...fresh, ...all.filter(q => !fresh.includes(q))].slice(0, Q_MAX).map(q =>
+    /^(đúng|sai)$/i.test(q.o[0]) || Math.random() < 0.5 ? q : { q: q.q, o: [q.o[1], q.o[0]], c: 1 - q.c });
+}
+
+/* Danh sách nhân vật của ván đang chơi, để điện thoại vẽ lại diễn biến */
+let roster = [];
+const row = p => [p.id, p.name, p.team];
+function sendRoster(p) { out(p.ws, { t: 'r', l: roster.map(row), teams }); }
+function enlist(p) {
+  if (!roster.includes(p)) { roster.push(p); for (const q of active()) if (q !== p) out(q.ws, { t: 'ra', p: row(p) }); }
+  sendRoster(p);
+}
+function sendWorld() {           // mỗi nhân vật chỉ tốn 2 ký tự: vị trí và trạng thái
+  let w = '';
+  for (const p of roster) { const r = p.r; w += String.fromCharCode(40 + Math.round(r.x * 80), 40 + (p.on ? 1 : 0) + (r.hit ? 2 : 0) + (r.alive ? 4 : 0) + (r.ans >= 0 ? 8 : 0) + (r.fin ? 16 : 0)); }
+  const s = JSON.stringify({ t: 'w', w, pos: game === 'tug' ? +G.pos.toFixed(3) : undefined, red: game === 'buff' ? G.red : undefined });
+  for (const p of active()) if (p.ws && p.ws.readyState === 1 && p.ws.bufferedAmount < 2e5) p.ws.send(s);
 }
 
 function addPlayer(name, bot) {
@@ -70,6 +95,7 @@ function start(g) {
   if (g === 'quiz' && !questions().length) return tellHosts({ t: 'msg', m: 'Chưa có câu hỏi hợp lệ. Bấm "Sửa câu hỏi" để thêm.' });
   game = g; phase = 'intro'; until = now() + INTRO; G = {};
   for (const p of list()) p.r = fresh(p, false);
+  roster = active(); for (const p of roster) sendRoster(p);
   push();
 }
 function play() {
@@ -77,11 +103,11 @@ function play() {
   if (game === 'tug') { G = { pos: 0, taps: [0, 0] }; until = t + TUG_TIME; }
   if (game === 'duck') { G = { fin: 0 }; until = t + DUCK_TIME; }
   if (game === 'buff') { G = { fin: 0, red: false, next: t + 3500, check: 0 }; until = t + BUFF_TIME; }
-  if (game === 'quiz') { G = { qs: questions(), i: -1, show: false }; nextQ(); }
+  if (game === 'quiz') { G = { qs: deck(), i: -1, show: false, solo: active().length < 2 }; nextQ(); }
   push();
 }
 function nextQ() {
-  G.i++; G.show = false; G.note = ''; until = now() + Q_TIME;
+  G.i++; asked.add(G.qs[G.i].q); G.show = false; G.note = ''; until = now() + Q_TIME;
   for (const p of list()) { p.r.ans = -1; p.r.bAt = now() + 1000 + Math.random() * 7000; }
 }
 function reveal() {
@@ -147,17 +173,18 @@ const timer = setInterval(() => {
       if (t >= G.next) {
         G.red = !G.red; G.check = t + GRACE; G.next = t + (G.red ? 2600 + Math.random() * 1400 : 1800 + Math.random() * 3000);
         if (G.red) for (const p of list()) p.r.hit = false;
-        push();
+        push(); sendWorld();
       }
       if (t >= until || active().every(p => p.r.fin)) return finish();
     }
     if (game === 'quiz') {
-      if (!G.show && (t >= until || active().every(p => p.r.ans >= 0))) { reveal(); push(); }
+      if (!G.show && (t >= until || active().every(p => p.r.ans >= 0))) { reveal(); push(); sendWorld(); }
       else if (G.show && t >= until) {
-        if (active().filter(p => p.r.alive).length <= 1 || G.i + 1 >= G.qs.length) return finish();
+        if ((!G.solo && active().filter(p => p.r.alive).length <= 1) || G.i + 1 >= G.qs.length) return finish();
         nextQ(); push();
       }
     }
+    if (phase === 'play' && beat % (game === 'quiz' ? 10 : 2) === 0) sendWorld();
     if (beat % 5 === 0) for (const p of active()) send(p);
   }
   if (phase === 'play' || beat % 10 === 0) sendHosts();
@@ -177,10 +204,10 @@ function out(ws, o) { if (ws && ws.readyState === 1 && ws.bufferedAmount < 1e6) 
 function qInfo() { const q = G.qs[G.i]; return { q: q.q, o: q.o, i: G.i + 1, n: G.qs.length, show: G.show, c: G.show ? q.c : undefined, cnt: G.show ? G.cnt : undefined, note: G.note }; }
 function send(p) {
   if (!p.ws) return; const r = p.r;
-  const o = { t: 's', phase, game, left: Math.max(0, until - now()), name: p.name, team: p.team, tn: teams[p.team], score: p.score, place: rankMap.get(p.id), n: list().filter(q => q.on || q.score).length, x: r.x, taps: r.taps, fin: r.fin, caught: r.caught, hit: r.hit, alive: r.alive, ans: r.ans, pts: r.pts, rank: r.rank };
+  const o = { t: 's', id: p.id, on: active().length, phase, game, left: Math.max(0, until - now()), name: p.name, team: p.team, tn: teams[p.team], score: p.score, place: rankMap.get(p.id), n: list().filter(q => q.on || q.score).length, x: r.x, taps: r.taps, fin: r.fin, caught: r.caught, hit: r.hit, alive: r.alive, ans: r.ans, pts: r.pts, rank: r.rank };
   if (phase === 'play' && game === 'buff') o.red = G.red;
   if (phase === 'play' && game === 'quiz') o.quiz = qInfo();
-  if (phase === 'result' && game === 'tug') o.win = G.win;
+  if (phase === 'result') { o.win = G.win; o.top = G.top; }
   out(p.ws, o);
 }
 function sendHosts() {
@@ -224,16 +251,16 @@ function player(ws) {
       else if (prune() >= MAX) return out(ws, { t: 'full' });
       else p = addPlayer(m.name);
       p.ws = ws; p.on = true; ranks();
-      out(ws, { t: 'token', token: p.token }); send(p); if (phase !== 'play') sendHosts();
+      out(ws, { t: 'token', token: p.token }); if (phase === 'play' || phase === 'intro') enlist(p); send(p); if (phase !== 'play') sendHosts();
     } else if (!p || p.ws !== ws) return;
     else if (m.t === 'tap') tap(p, m.n);
     else if (m.t === 'ans') { if (phase === 'play' && game === 'quiz' && !G.show && p.r.ans < 0 && (m.i === 0 || m.i === 1)) { p.r.ans = m.i; send(p); } }
   });
   ws.on('close', () => { if (p && p.ws === ws) { p.ws = null; p.on = false; if (phase !== 'play') sendHosts(); } });
 }
-function host(ws) {
+function host(ws, addrs) {
   hosts.add(ws); ws.on('close', () => hosts.delete(ws));
-  out(ws, { t: 'hello', code, key }); sendHosts();
+  out(ws, { t: 'hello', code, key, addrs }); sendHosts();
   ws.on('message', d => { try { hostMsg(ws, JSON.parse(d)); } catch {} });
 }
 return { key, host, player,
@@ -242,25 +269,39 @@ return { key, host, player,
 }
 
 /* ---------- Kết nối ---------- */
+const LAN = h => /^(localhost|127\.)/.test(h || '') && !process.env.RENDER;
+function addrs() {               // chạy tại laptop: địa chỉ wifi để tạo mã QR
+  const a = [];
+  for (const [n, l] of Object.entries(os.networkInterfaces())) for (const i of l || [])
+    if (i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254'))
+      a.push([(i.address.startsWith('192.168.') ? 0 : i.address.startsWith('10.') ? 1 : 2) + (/vethernet|virtual|vmware|docker|wsl|hyper|br-/i.test(n) ? 10 : 0), 'http://' + i.address + ':' + PORT]);
+  return a.sort((x, y) => x[0] - y[0]).map(x => x[1]);
+}
 const rooms = new Map();
 const wss = new WebSocketServer({ server, maxPayload: 65536 });
 const say = (ws, o) => { ws.send(JSON.stringify(o)); ws.close(); };
 wss.on('connection', (ws, req) => {
   ws.alive = true; ws.on('pong', () => ws.alive = true); ws.on('error', () => {});
   const u = new URL(req.url, 'http://x'), code = u.searchParams.get('room') || '';
+  const la = LAN(req.headers && req.headers.host) ? addrs() : undefined;
   let r = rooms.get(code);
   if (u.searchParams.get('role') !== 'host') return r ? r.player(ws) : say(ws, { t: 'noroom' });
   const key = u.searchParams.get('key') || '';
-  if (r && r.key === key) return r.host(ws);
+  if (r && r.key === key) return r.host(ws, la);
   if (rooms.size >= MAX_ROOMS) return say(ws, { t: 'busy' });
   // Máy chủ vừa khởi động lại: MC giữ nguyên mã phòng cũ, QR đã in vẫn dùng được
   let c = !r && /^\d{4}$/.test(code) && /^[0-9a-f]{24}$/.test(key) ? code : '';
   while (!c || rooms.has(c)) c = String(crypto.randomInt(1000, 10000));
   r = makeRoom(c, c === code ? key : crypto.randomBytes(12).toString('hex'));
-  rooms.set(c, r); r.host(ws);
+  rooms.set(c, r); r.host(ws, la);
 });
 setInterval(() => {
   for (const c of wss.clients) { if (!c.alive) { c.terminate(); continue; } c.alive = false; c.ping(); }
   for (const [c, r] of rooms) if (r.idle()) { r.end(); rooms.delete(c); }
 }, 15000);
-server.listen(PORT, () => console.log('Hội Làng 100 đang chạy ở cổng ' + PORT));
+server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `Cổng ${PORT} đang bận: có thể trò chơi đã mở ở cửa sổ khác.` : e.message); setTimeout(() => process.exit(1), 8000); });
+server.listen(PORT, () => {
+  const h = `http://localhost:${PORT}/host`;
+  console.log(`\n  HỘI LÀNG 100 đang chạy. Đừng đóng cửa sổ này.\n  Màn hình MC: ${h}\n`);
+  if (process.platform === 'win32' && !process.env.PORT) require('child_process').exec(`start "" "${h}"`);
+});

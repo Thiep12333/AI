@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: hoi-lang-100
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz

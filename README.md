@@ -1,0 +1,7 @@
+# Hội Làng 100
+
+Webgame tiếng Việt cho khoảng 100 người chơi trên điện thoại: kéo co, đua vịt, trâu ngủ trâu thức, ai sống sót.
+
+- MC mở `/host`: có ngay một phòng với mã 4 số và QR.
+- Người chơi quét QR, nhập tên.
+- Chạy tại máy: `npm ci && npm start`, mở http://localhost:3000/host

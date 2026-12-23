@@ -1,4 +1,4 @@
-// Hội Làng 100 - bản trực tuyến nhiều phòng. Chạy: npm start
+// Hội Làng Sapo - bản trực tuyến nhiều phòng. Chạy: npm start
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
@@ -302,6 +302,6 @@ setInterval(() => {
 server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `Cổng ${PORT} đang bận: có thể trò chơi đã mở ở cửa sổ khác.` : e.message); setTimeout(() => process.exit(1), 8000); });
 server.listen(PORT, () => {
   const h = `http://localhost:${PORT}/host`;
-  console.log(`\n  HỘI LÀNG 100 đang chạy. Đừng đóng cửa sổ này.\n  Màn hình MC: ${h}\n`);
+  console.log(`\n  HỘI LÀNG SAPO đang chạy. Đừng đóng cửa sổ này.\n  Màn hình MC: ${h}\n`);
   if (process.platform === 'win32' && !process.env.PORT) require('child_process').exec(`start "" "${h}"`);
 });

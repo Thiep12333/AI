@@ -39,7 +39,13 @@ const MAJ_ROUNDS = 8, MAJ_PICK = 10000, MAJ_SHOW = 5000, MAJ_PTS = [15, 5]; // �
 const SAP_TIME = 45000;          // nhảy sạp
 const SAP_GAP = [900, 430];      // khoảng cách giữa hai nhịp (ms): lúc đầu và lúc cuối
 const COM_TIME = 45000, COM_FULL = 27000; // thổi cơm: tổng thời gian, và số ms giữ đúng lửa để cơm chín
-const GAMES = ['tug', 'duck', 'buff', 'quiz', 'mole', 'cake', 'rps', 'major', 'sap', 'com'];
+const GAMES = ['tug', 'duck', 'buff', 'quiz', 'mole', 'cake', 'rps', 'major', 'sap', 'com', 'boat', 'pot', 'pole', 'con', 'dragon', 'paint'];
+const BOAT_TIME = 45000, BOAT_GAP = [850, 560], BOAT_NEED = 0.7; // đua thuyền: cần đạt bao nhiêu phần điểm nhịp tối đa để tới đích
+const POT_ROUNDS = 4, POT_DARK = [2600, 3400], POT_GO = 9500;    // đập niêu: gậy biến mất sau ..., hết lượt sau ...
+const POLE_TIME = 45000;         // leo cột mỡ (sức bền chỉnh ở play.html)
+const CON_TIME = 45000, CON_FULL = 15; // ném còn
+const DR_TIME = 75000, DR_STEP = 6, DW = 26, DH = 13, DR_FRUIT = 6; // rồng rắn: DR_STEP x 100ms mỗi bước
+const PAINT_TIME = 75000, PAINT_EACH = 12; // vẽ tranh: số ô trung bình mỗi người
 const SIGN = ['Búa', 'Kéo', 'Bao'];
 const MAX_RATE = 15;             // tối đa số lần bấm mỗi giây được tính
 
@@ -71,7 +77,7 @@ function deck() {                // xáo ngẫu nhiên, câu chưa hỏi lên tr
 }
 
 /* Trò chơi theo lượt: vớt bánh (cake), oẳn tù tì (rps), số đông (major) */
-const byRound = () => game === 'cake' || game === 'rps' || game === 'major';
+const byRound = () => game === 'cake' || game === 'rps' || game === 'major' || game === 'pot';
 const majQs = () => mtext.replace(/^\uFEFF/, '').split(/\r?\n/).map(l => l.trim()).filter(l => l && l[0] !== '#')
   .map(l => l.split('|').map(s => s.trim())).filter(a => a.length >= 3 && a.length <= 5 && a.every(Boolean)).map(a => ({ q: a[0], o: a.slice(1) }));
 const majAsked = new Set();
@@ -83,10 +89,13 @@ function nextR() {
   const t = now(); G.i++; G.st = 'go'; G.note = '';
   for (const p of list()) Object.assign(p.r, { ans: -1, ms: 0, hit: false, x: 0, bAt: t + 600 + Math.random() * 4500 });
   if (game === 'cake') { G.st = 'ready'; G.T = G.Ts[G.i]; until = t + 4000; }
+  if (game === 'pot') { G.st = 'ready'; until = t + 3000; G.prize = crypto.randomInt(0, 5); G.per = 2300 + Math.random() * 1300 - G.i * 150; G.ph = Math.random() * 6.28; G.dk = POT_DARK[0] + Math.random() * (POT_DARK[1] - POT_DARK[0]); }
   if (game === 'rps') until = t + RPS_PICK;
   if (game === 'major') { majAsked.add(G.qs[G.i].q); G.w = G.qs[G.i].o.map(() => Math.random() ** 2 + 0.1); until = t + MAJ_PICK; }
 }
+const potPos = ms => 0.5 - 0.45 * Math.cos(ms / G.per * 6.2832 + G.ph);
 function goR() { // nồi bánh bắt đầu tính giờ
+  if (game === 'pot') { G.st = 'go'; G.t0 = now(); until = G.t0 + POT_GO; for (const p of list()) p.r.bAt = G.t0 + G.dk + 500 + Math.random() * 4500; return; }
   G.st = 'go'; G.t0 = now(); until = G.t0 + G.T * 1000 + 4000;
   for (const p of list()) p.r.bAt = G.t0 + G.T * 1000 + (Math.random() + Math.random() + Math.random() - 1.5) * 2600;
 }
@@ -98,6 +107,12 @@ function showR() {
     for (const p of a) { const r = p.r, T = G.T * 1000; r.e = r.ans < 0 ? 5000 : Math.min(5000, Math.abs(r.ms - T)); r.err += r.e; r.x = r.ans < 0 ? 0.02 : Math.max(0.03, Math.min(0.97, 0.5 + (r.ms - T) / 8000)); if (r.ans >= 0 && (!best || r.e < best.r.e)) best = p; }
     for (const p of list()) if (!a.includes(p)) p.r.err += 5000;
     if (best) { best.r.hit = true; G.note = `Chuẩn nhất: ${best.name}, lệch ${sec(best.r.e)} giây`; } else G.note = 'Không ai vớt bánh, bánh nhừ hết rồi!';
+  }
+  if (game === 'pot') {
+    until = now() + 5000; let n = 0;
+    for (const p of a) { const r = p.r, c = 0.1 + 0.2 * G.prize; if (r.ans < 0) { r.e = 0; r.err += 1; r.x = 0.02; continue; }
+      const d = Math.abs((r.x = potPos(r.ms)) - c); r.err += d; r.e = d < 0.035 ? 3 : d < 0.1 ? 2 : 0; r.ok += r.e; r.hit = r.e > 0; if (r.hit) n++; }
+    G.note = n ? n + ' người đập trúng niêu có quà!' : 'Không ai đập trúng, quà còn nguyên!';
   }
   if (game === 'rps') {
     until = now() + RPS_SHOW; const c = G.chief = crypto.randomInt(0, 3);
@@ -121,13 +136,14 @@ function lastR() {
 }
 function act(p, m) { // người chơi chọn trong lượt
   const r = p.r; if (phase !== 'play' || !byRound() || G.st !== 'go' || !r.alive || r.ans >= 0) return;
-  if (game === 'cake') { const el = now() - G.t0; r.ms = Number.isFinite(m.ms) && Math.abs(m.ms - el) < 2500 ? Math.max(0, m.ms) : el; r.ans = 0; }
+  if (game === 'cake' || game === 'pot') { const el = now() - G.t0; r.ms = Number.isFinite(m.ms) && Math.abs(m.ms - el) < 2500 ? Math.max(0, m.ms) : el; r.ans = 0; if (game === 'pot' && r.ms < G.dk - 60) { r.ans = -1; return; } }
   else { const n = game === 'rps' ? 3 : G.qs[G.i].o.length; if (!Number.isInteger(m.i) || m.i < 0 || m.i >= n) return; r.ans = m.i; }
   r.taps++; send(p);
 }
 function rInfo() {
   const o = { i: G.i + 1, n: G.n, st: G.st, note: G.note };
   if (game === 'cake') { o.T = G.T; if (G.st === 'go') o.el = now() - G.t0; }
+  if (game === 'pot') { o.pz = G.prize; o.per = G.per; o.ph = G.ph; o.dk = G.dk; if (G.st === 'go') o.el = now() - G.t0; }
   if (game === 'rps' && G.st === 'show') o.chief = G.chief;
   if (game === 'major') { o.q = G.qs[G.i].q; o.o = G.qs[G.i].o; if (G.st === 'show') { o.cnt = G.cnt; o.lv = G.lv; } }
   return o;
@@ -140,15 +156,85 @@ function mole(p, m) { // số chuột và gà vừa đập
 }
 
 /* Nhảy sạp: danh sách nhịp [thời điểm, chân 0 trái / 1 phải], gửi một lần đầu ván */
-function sapNotes() {
+function sapNotes(T = SAP_TIME, GAP = SAP_GAP) {
   const n = []; let t = 2600, a = -1, same = 0;
-  while (t < SAP_TIME - 2500) {
+  while (t < T - 2500) {
     let s = Math.random() * 2 | 0; if (s === a && ++same > 1) { s = 1 - s; } if (s !== a) same = 0; a = s;
-    n.push([Math.round(t), s]); t += SAP_GAP[0] + (SAP_GAP[1] - SAP_GAP[0]) * t / SAP_TIME;
+    n.push([Math.round(t), s]); t += GAP[0] + (GAP[1] - GAP[0]) * t / T;
   }
   return n;
 }
-function sendNotes(ws) { if (game === 'sap' && G.notes) out(ws, { t: 'notes', n: G.notes }); }
+function sendNotes(ws) { if ((game === 'sap' || game === 'boat') && G.notes) out(ws, { t: 'notes', n: G.notes }); if (game === 'paint' && G.tg) out(ws, { t: 'pic', w: G.w, h: G.h, tg: G.tg.join(''), g: G.g.map(a => a.map(c => c < 0 ? '.' : c).join('')) }); }
+const crew = k => Math.max(1, active().filter(p => p.team === k).length);
+/* Đua thuyền rồng: điểm nhịp của cả đội đẩy thuyền đi; s: số lần chèo loạn */
+function rowBoat(p, m) {
+  if (phase !== 'play' || game !== 'boat') return; const r = p.r, el = now() - G.t0 + 500, cap = 2 * G.notes.filter(n => n[0] <= el).length, old = r.ok;
+  r.ok = Math.max(0, Math.min(cap, r.ok + Math.max(0, m.p | 0) - Math.min(5, Math.max(0, m.s | 0)))); r.taps++; G.sum[p.team] += r.ok - old;
+  r.x = Math.min(1, r.ok / (2 * G.notes.length));
+}
+/* Leo cột mỡ: máy người chơi tính sức, máy chủ chỉ chặn leo nhanh bất thường */
+function pole(p, m) {
+  if (phase !== 'play' || game !== 'pole' || p.r.fin || !Number.isFinite(m.x)) return; const r = p.r, t = now(), x = Math.max(0, Math.min(1, m.x));
+  r.taps++; r.hit = x < r.x - 0.05; r.x = Math.min(x, r.x + 0.03 + (t - r.bt) / 1000 * 0.2); r.bt = t;
+  if (r.x >= 1) { r.fin = ++G.fin; r.hit = false; send(p); }
+}
+function con(p) {
+  if (phase !== 'play' || game !== 'con') return; const r = p.r, t = now(); if (t - r.bt < 700) return;
+  r.bt = t; r.ms = t; r.taps++; r.ok++; r.x = Math.min(1, r.ok / CON_FULL); r.hit = true; setTimeout(() => { r.hit = false; }, 700);
+}
+/* Rồng rắn lên mây: cả đội bỏ phiếu hướng đi. 0 phải, 1 xuống, 2 trái, 3 lên */
+function newDragons() {
+  const mk = (x, y, d) => ({ c: [0, 1, 2, 3, 4].map(i => y * DW + (x + (d ? i : -i))), d: d ? 2 : 0, z: 0 });
+  G.dr = [mk(6, 3, 0), mk(DW - 7, DH - 4, 1)]; G.fr = []; G.n = 0; while (G.fr.length < DR_FRUIT) fruit();
+}
+function fruit() { const c = crypto.randomInt(0, DW * DH); if (!G.fr.includes(c) && !G.dr.some(d => d.c.includes(c))) G.fr.push(c); }
+function vote(p, d) { if (phase !== 'play' || game !== 'dragon' || !Number.isInteger(d) || d < 0 || d > 3) return; p.r.v = d; p.r.vt = G.n; p.r.taps++; }
+function stepDragons() {
+  G.n++; const eaten = [];
+  G.dr.forEach((D, k) => {
+    const v = [0, 0, 0, 0], team = active().filter(p => p.team === k && p.r.v >= 0 && G.n - p.r.vt <= 4); for (const p of team) v[p.r.v]++;
+    v[(D.d + 2) % 4] = 0; let b = D.d; for (let i = 0; i < 4; i++) if (v[i] > v[b]) b = i;
+    D.v = v; D.d = b; for (const p of team) if (p.r.v === b && p.r.vt === G.n - 1) p.r.ok++;
+    if (D.z > 0) { D.z--; return; }
+    const h = D.c[0], x = (h % DW + [1, 0, -1, 0][b] + DW) % DW, y = ((h / DW | 0) + [0, 1, 0, -1][b] + DH) % DH, n = y * DW + x; D.c.unshift(n);
+    const f = G.fr.indexOf(n); if (f >= 0) { G.fr.splice(f, 1); eaten.push(k); } else D.c.pop();
+  });
+  const hit = [0, 1].map(k => !G.dr[k].z && G.dr[1 - k].c.includes(G.dr[k].c[0]));
+  hit.forEach((h, k) => { if (h) { const D = G.dr[k]; D.c.length = Math.max(3, D.c.length - 3); D.z = 3; } });
+  let q = 0; while (G.fr.length < DR_FRUIT && q++ < 200) fruit();
+}
+/* Vẽ tranh cả làng: hai đội tô cùng một bức tranh mẫu */
+const PICS = [
+  (x, y) => { const a = Math.abs(x - 0.6); if (y > 0.82) return 3; if (Math.hypot(x - 1.13, y - 0.18) < 0.12) return 1; if (y > 0.2 && y < 0.27 && a < 0.42) return 1; if (y >= 0.27 && y < 0.5 && a < 0.4 + (y - 0.27) * 0.75) return 2; if (y >= 0.5 && a < 0.42) return a < 0.09 && y > 0.58 ? 4 : a > 0.36 || Math.abs(a - 0.2) < 0.03 ? 2 : 5; return 0; },
+  (x, y) => { if (y > 0.88 + 0.05 * Math.sin(x * 14)) return 3; if (Math.hypot(x - 0.33, y - 0.43) < 0.035) return 4; if (Math.hypot(x - 0.33, y - 0.43) < 0.075) return 5; const e = ((x - 0.58) / 0.4) ** 2 + ((y - 0.5) / 0.26) ** 2; if (e < 1) return y > 0.6 ? 1 : Math.abs((x * 7) % 1 - 0.5) < 0.12 && x > 0.5 ? 1 : 2; if (x > 0.9 && x < 1.22 && Math.abs(y - 0.5) < (x - 0.88) * 0.95) return 1; if (y > 0.13 && y < 0.3 && Math.abs(x - 0.62) < (y - 0.1) * 1.3) return 2; if (Math.hypot(x - 0.12, y - 0.3) < 0.05 || Math.hypot(x - 0.2, y - 0.14) < 0.04) return 5; return 0; },
+  (x, y) => { const X = x - 0.667, P = (a, l, w) => { const c = Math.cos(a), s = Math.sin(a), u = X * c + (y - 0.62) * s, v = -X * s + (y - 0.62) * c; return ((u - l) / l) ** 2 + (v / w) ** 2 < 1; }; if (Math.hypot(X, (y - 0.6) * 1.3) < 0.09) return 1; if (P(-1.571, 0.25, 0.11)) return 5; if (P(-1.05, 0.25, 0.1) || P(-2.09, 0.25, 0.1)) return 2; if (P(-0.5, 0.25, 0.09) || P(-2.64, 0.25, 0.09)) return 5; if (P(-0.08, 0.24, 0.07) || P(-3.06, 0.24, 0.07)) return 2; if (((x - 0.3) / 0.24) ** 2 + ((y - 0.86) / 0.07) ** 2 < 1 || ((x - 1.05) / 0.22) ** 2 + ((y - 0.88) / 0.06) ** 2 < 1) return 3; if (Math.abs(X) < 0.025 && y > 0.6) return 4; return 0; },
+];
+function newPaint() {
+  const n = Math.max(crew(0), crew(1)) * PAINT_EACH; let k = 3; while (k < 8 && (k + 1) * 4 * (k + 1) * 3 <= n) k++;
+  G.w = k * 4; G.h = k * 3; const f = PICS[crypto.randomInt(0, PICS.length)]; G.tg = [];
+  for (let y = 0; y < G.h; y++) for (let x = 0; x < G.w; x++) G.tg.push(f((x + 0.5) / G.w * 4 / 3, (y + 0.5) / G.h));
+  G.g = [0, 1].map(() => G.tg.map(() => -1)); G.good = [0, 0]; G.pc = [];
+  G.pool = [0, 1].map(() => mix(G.tg.map((_, i) => i)));
+}
+function nextCell(p) { // giao ô tiếp theo: ô trống trước, rồi ô tô sai, rồi ô người khác đang giữ
+  const k = p.team, g = G.g[k]; let i; while ((i = G.pool[k].pop()) !== undefined) if (g[i] !== G.tg[i] && !p.r.q.includes(i)) break;
+  if (i === undefined) { const left = []; for (let j = 0; j < g.length; j++) if (g[j] !== G.tg[j] && !p.r.q.includes(j)) left.push(j); if (!left.length) return; i = left[Math.random() * left.length | 0]; }
+  p.r.q.push(i); return i;
+}
+function giveCells(p) { if (game !== 'paint' || !G.g) return; p.r.q = []; for (let i = 0; i < 3; i++) nextCell(p); out(p.ws, { t: 'cell', q: p.r.q, all: 1 }); }
+function paint(p, m) {
+  if (phase !== 'play' || game !== 'paint') return; const r = p.r, k = p.team, q = r.q.indexOf(m.i), t = now();
+  if (q < 0 || !Number.isInteger(m.c) || m.c < 0 || m.c > 5) return; r.q.splice(q, 1); r.taps++;
+  if (G.g[k][m.i] !== G.tg[m.i]) { G.g[k][m.i] = m.c; G.pc.push(k, m.i, m.c); if (m.c === G.tg[m.i]) { r.ok++; G.good[k]++; } else G.pool[k].unshift(m.i); }
+  const n = nextCell(p); out(p.ws, { t: 'cell', q: n === undefined ? [] : [n] }); if (!r.q.length) r.vt = t;
+}
+const TEAMG = ['boat', 'dragon', 'paint'];
+const teamScore = () => game === 'boat' ? G.b : game === 'dragon' ? G.dr.map(d => d.c.length) : G.good.map(n => n / G.tg.length);
+function extra() { // phần diễn biến chung của các trò đồng đội
+  if (game === 'boat') return { b: G.b.map(v => +v.toFixed(3)) };
+  if (game === 'dragon') return { d: { c: G.dr.map(d => d.c), d: G.dr.map(d => d.d), z: G.dr.map(d => d.z), v: G.dr.map(d => d.v), f: G.fr, w: DW, h: DH } };
+  if (game === 'paint') return { gd: G.good };
+}
 function sap(p, m) { // điểm nhịp và số lần bị kẹp chân
   if (phase !== 'play' || game !== 'sap') return; const r = p.r, el = now() - G.t0 + 500;
   const cap = 2 * G.notes.filter(n => n[0] <= el).length, miss = Math.max(0, m.m | 0);
@@ -171,7 +257,7 @@ function enlist(p) {
 function sendWorld() {           // mỗi nhân vật chỉ tốn 2 ký tự: vị trí và trạng thái
   let w = '';
   for (const p of roster) { const r = p.r; w += String.fromCharCode(40 + Math.round(r.x * 80), 40 + (p.on ? 1 : 0) + (r.hit ? 2 : 0) + (r.alive ? 4 : 0) + (r.ans >= 0 ? 8 : 0) + (r.fin ? 16 : 0)); }
-  const s = JSON.stringify({ t: 'w', w, pos: game === 'tug' ? +G.pos.toFixed(3) : undefined, red: game === 'buff' ? G.red : undefined });
+  const s = JSON.stringify({ t: 'w', w, pos: game === 'tug' ? +G.pos.toFixed(3) : undefined, red: game === 'buff' ? G.red : undefined, ...extra(), pc: game === 'paint' && G.pc.length ? G.pc : undefined }); if (game === 'paint') G.pc = [];
   for (const p of active()) if (p.ws && p.ws.readyState === 1 && p.ws.bufferedAmount < 2e5) p.ws.send(s);
 }
 
@@ -188,7 +274,7 @@ function addPlayer(name, bot) {
   return p;
 }
 function fresh(p, late) {
-  return { x: 0, taps: 0, fin: 0, caught: 0, hit: false, alive: !late, out: -1, ans: -1, ok: 0, ms: 0, e: 0, err: 0, pts: 0, rank: 0, budget: MAX_RATE, bt: now(), skill: 4 + Math.random() * 5, acc: 0 };
+  return { x: 0, taps: 0, fin: 0, caught: 0, hit: false, alive: !late, out: -1, ans: -1, ok: 0, ms: 0, e: 0, err: 0, v: -1, vt: 0, q: [], pts: 0, rank: 0, budget: MAX_RATE, bt: now(), skill: 4 + Math.random() * 5, acc: 0 };
 }
 
 function start(g) {
@@ -209,6 +295,12 @@ function play() {
   if (game === 'mole') { G = {}; until = t + MOLE_TIME; }
   if (game === 'sap') { G = { t0: t, notes: sapNotes() }; until = t + SAP_TIME; for (const p of active()) sendNotes(p.ws); for (const h of hosts) sendNotes(h); }
   if (game === 'com') { G = { t0: t, fin: 0 }; until = t + COM_TIME; }
+  if (game === 'boat') { G = { t0: t, notes: sapNotes(BOAT_TIME, BOAT_GAP), sum: [0, 0], b: [0, 0] }; until = t + BOAT_TIME; for (const p of active()) sendNotes(p.ws); for (const h of hosts) sendNotes(h); }
+  if (game === 'pot') { G = { i: -1, n: POT_ROUNDS }; nextR(); }
+  if (game === 'pole') { G = { t0: t, fin: 0 }; until = t + POLE_TIME; for (const p of list()) p.r.bt = t; }
+  if (game === 'con') { G = { t0: t }; until = t + CON_TIME; }
+  if (game === 'dragon') { G = {}; newDragons(); until = t + DR_TIME; }
+  if (game === 'paint') { G = {}; newPaint(); until = t + PAINT_TIME; for (const p of active()) { sendNotes(p.ws); giveCells(p); } for (const h of hosts) sendNotes(h); }
   if (game === 'cake') { G = { i: -1, n: CAKE_ROUNDS, Ts: mix([5, 6, 7, 8, 9, 10, 11, 12]).slice(0, CAKE_ROUNDS) }; nextR(); }
   if (game === 'rps') { G = { i: -1, n: RPS_MAX, solo: active().length < 2 }; nextR(); }
   if (game === 'major') { const qs = majDeck(); G = { i: -1, n: qs.length, qs }; nextR(); }
@@ -234,6 +326,13 @@ function finish() {
     G.win = Math.abs(G.pos) < 0.02 ? -1 : G.pos < 0 ? 0 : 1;
     all.sort((a, b) => b.r.taps - a.r.taps);
     all.forEach((p, i) => { p.r.rank = i + 1; if (p.r.taps) p.r.pts = (G.win < 0 ? 70 : p.team === G.win ? 100 : 40) + (i < 3 ? 30 : 0); });
+  } else if (TEAMG.includes(game)) {
+    const s = teamScore(); G.win = Math.abs(s[0] - s[1]) < 0.004 ? -1 : s[0] > s[1] ? 0 : 1; G.sc = s;
+    all.sort((a, b) => b.r.ok - a.r.ok);
+    all.forEach((p, i) => { p.r.rank = i + 1; if (p.r.taps) p.r.pts = (G.win < 0 ? 70 : p.team === G.win ? 100 : 40) + (i < 3 && p.r.ok ? 30 : 0); });
+  } else if (game === 'pot' || game === 'con') {
+    all.sort((a, b) => b.r.ok - a.r.ok || (game === 'pot' ? a.r.err - b.r.err : a.r.ms - b.r.ms));
+    all.forEach((p, i) => { p.r.rank = i + 1; p.r.pts = p.r.ok ? Math.max(10, 100 - i * 2) : 0; });
   } else if (game === 'quiz') {
     all.sort((a, b) => b.r.alive - a.r.alive || b.r.ok - a.r.ok);
     all.forEach((p, i) => { p.r.rank = i + 1; p.r.pts = p.r.ok * 10 + (p.r.alive ? 100 : 0); });
@@ -253,7 +352,7 @@ function finish() {
     all.forEach((p, i) => { p.r.rank = i + 1; p.r.pts = p.r.x > 0 ? Math.max(10, 100 - i * 2) : 0; });
   }
   for (const p of all) p.score += p.r.pts;
-  G.top = all.slice(0, 5).map(p => ({ name: p.name, team: p.team, pts: p.r.pts, d: game === 'tug' ? p.r.taps + ' lần kéo' : game === 'quiz' ? p.r.ok + ' câu đúng' : game === 'mole' ? p.r.ok + ' con chuột' : game === 'cake' ? 'lệch tổng ' + sec(p.r.err) + ' giây' : game === 'rps' ? 'qua ' + p.r.ok + ' lượt' : game === 'major' ? 'hợp ý làng' : game === 'sap' ? p.r.ok + ' điểm nhịp' : game === 'com' ? (p.r.fin ? 'cơm chín thứ ' + p.r.fin : 'chín ' + Math.round(p.r.x * 100) + '%') : p.r.fin ? 'về đích' : Math.round(p.r.x * 100) + '%' }));
+  G.top = all.slice(0, 5).map(p => ({ name: p.name, team: p.team, pts: p.r.pts, d: game === 'tug' ? p.r.taps + ' lần kéo' : game === 'quiz' ? p.r.ok + ' câu đúng' : game === 'mole' ? p.r.ok + ' con chuột' : game === 'cake' ? 'lệch tổng ' + sec(p.r.err) + ' giây' : game === 'rps' ? 'qua ' + p.r.ok + ' lượt' : game === 'major' ? 'hợp ý làng' : game === 'sap' || game === 'boat' ? p.r.ok + ' điểm nhịp' : game === 'pot' ? p.r.ok + ' điểm đập' : game === 'con' ? p.r.ok + ' quả trúng' : game === 'dragon' ? p.r.ok + ' phiếu đúng hướng' : game === 'paint' ? p.r.ok + ' ô đúng' : game === 'pole' && p.r.fin ? 'lên đỉnh thứ ' + p.r.fin : game === 'com' ? (p.r.fin ? 'cơm chín thứ ' + p.r.fin : 'chín ' + Math.round(p.r.x * 100) + '%') : p.r.fin ? 'về đích' : Math.round(p.r.x * 100) + '%' }));
   push();
 }
 
@@ -296,7 +395,11 @@ const timer = setInterval(() => {
       if (t >= until || active().every(p => p.r.fin)) return finish();
     }
     if ((game === 'mole' || game === 'sap') && t >= until) return finish();
-    if (game === 'com' && (t >= until || active().every(p => p.r.fin))) return finish();
+    if (game === 'con' && t >= until) return finish();
+    if (game === 'boat') { for (const k of [0, 1]) G.b[k] = Math.min(1, Math.max(G.b[k], G.sum[k] / (crew(k) * 2 * G.notes.length * BOAT_NEED))); if (t >= until || G.b[0] >= 1 || G.b[1] >= 1) return finish(); }
+    if (game === 'dragon') { if (t >= until) return finish(); if (beat % DR_STEP === 0) stepDragons(); }
+    if (game === 'paint' && (t >= until || G.good.some(n => n >= G.tg.length))) { sendWorld(); return finish(); }
+    if ((game === 'com' || game === 'pole') && (t >= until || active().every(p => p.r.fin))) return finish();
     if (byRound()) {
       if (G.st === 'ready' && t >= until) { goR(); push(); sendWorld(); }
       else if (G.st === 'go' && (t >= until || active().every(p => !p.r.alive || p.r.ans >= 0))) { showR(); push(); sendWorld(); }
@@ -309,7 +412,7 @@ const timer = setInterval(() => {
         nextQ(); push();
       }
     }
-    if (phase === 'play' && beat % (game === 'quiz' || byRound() ? 5 : 2) === 0) sendWorld();
+    if (phase === 'play' && beat % (game === 'quiz' || byRound() ? 5 : game === 'dragon' ? DR_STEP : 2) === 0) sendWorld();
     if (beat % 5 === 0) for (const p of active()) send(p);
   }
   if (phase === 'play' || beat % 10 === 0) sendHosts();
@@ -320,6 +423,14 @@ function bot(p, t) {
   if (game === 'mole') { r.acc += r.skill * DT / 1000 * 0.2 * (0.5 + Math.random()); if (r.acc >= 1) { r.acc--; mole(p, Math.random() < 0.07 ? { b: 1 } : { g: 1 }); } }
   if (game === 'sap') { const k = G.notes.filter(n => n[0] <= t - G.t0).length; if (k > r.e) { r.e = k; const q = Math.random() * 12 < r.skill; sap(p, q ? { p: Math.random() * 10 < r.skill ? 2 : 1 } : { m: 1 }); } }
   if (game === 'com' && Math.random() < 0.25 + r.skill * 0.06) com(p, { ms: DT, h: Math.random() < 0.05 });
+  if (game === 'boat') { const k = G.notes.filter(n => n[0] <= t - G.t0).length; if (k > r.e) { r.e = k; rowBoat(p, Math.random() * 11 < r.skill ? { p: Math.random() * 10 < r.skill ? 2 : 1 } : { s: 0 }); } }
+  if (game === 'pole') { r.acc += (0.5 + r.skill / 10) * DT / 1000 / 42 * (0.4 + Math.random() * 1.2) * 1.05; if (Math.random() < 0.004) r.acc = Math.max(0, r.acc - 0.15); pole(p, { x: r.acc }); }
+  if (game === 'con' && t > r.vt) { r.vt = t + 1500 + Math.random() * 1500; if (Math.random() * 12 < r.skill) con(p); }
+  if (game === 'paint' && t > r.vt && r.q.length) { r.vt = t + 9000 / r.skill * (0.6 + Math.random()); const i = r.q[0]; paint(p, { i, c: Math.random() < 0.93 ? G.tg[i] : crypto.randomInt(0, 6) }); }
+  if (game === 'dragon' && Math.random() < 0.08) {
+    const D = G.dr[p.team], h = D.c[0], x = h % DW, y = h / DW | 0; let best = null, bd = 1e9; for (const f of G.fr) { const dx = f % DW - x, dy = (f / DW | 0) - y, q = Math.abs(dx) + Math.abs(dy); if (q < bd) { bd = q; best = [dx, dy]; } }
+    vote(p, Math.random() < 0.2 ? crypto.randomInt(0, 4) : best && Math.abs(best[0]) >= Math.abs(best[1]) ? (best[0] > 0 ? 0 : 2) : best && best[1] > 0 ? 1 : 3);
+  }
   if (byRound() && G.st === 'go' && r.alive && r.ans < 0 && t > r.bAt) {
     let i = Math.random() * 3 | 0;
     if (game === 'major') { let x = Math.random() * G.w.reduce((a, b) => a + b, 0); i = 0; while (i < G.w.length - 1 && (x -= G.w[i]) > 0) i++; }
@@ -340,8 +451,8 @@ function send(p) {
   const o = { t: 's', id: p.id, on: active().length, phase, game, left: Math.max(0, until - now()), name: p.name, team: p.team, tn: teams[p.team], score: p.score, place: rankMap.get(p.id), n: list().filter(q => q.on || q.score).length, x: r.x, taps: r.taps, fin: r.fin, caught: r.caught, hit: r.hit, alive: r.alive, ans: r.ans, pts: r.pts, rank: r.rank };
   if (phase === 'play' && game === 'buff') o.red = G.red;
   if (phase === 'play' && game === 'quiz') { o.quiz = qInfo(); o.lost = r.out === G.i; o.ok = r.ok; }
-  if (game === 'mole' || game === 'sap') o.ok = r.ok;
-  if (phase === 'play' && (game === 'sap' || game === 'com')) { o.el = now() - G.t0; o.full = COM_FULL; }
+  if (['mole', 'sap', 'boat', 'con', 'dragon', 'paint'].includes(game)) o.ok = r.ok;
+  if (phase === 'play' && ['sap', 'com', 'boat', 'pole', 'con'].includes(game)) { o.el = now() - G.t0; o.full = COM_FULL; }
   if (phase === 'play' && byRound()) { o.rd = rInfo(); o.lost = r.out === G.i; o.ok = r.ok; o.ms = r.ms; o.e = r.e; }
   if (phase === 'result') { o.win = G.win; o.top = G.top; }
   out(p.ws, o);
@@ -354,9 +465,10 @@ function sendHosts() {
   if (phase === 'play' && game === 'tug') o.pos = G.pos;
   if (phase === 'play' && game === 'buff') o.red = G.red;
   if (phase === 'play' && game === 'quiz') o.quiz = qInfo();
-  if (phase === 'play' && game === 'sap') o.el = now() - G.t0;
+  if (phase === 'play' && (game === 'sap' || game === 'boat')) o.el = now() - G.t0;
+  if (phase === 'play' && TEAMG.includes(game)) { Object.assign(o, extra()); if (game === 'paint') o.g = G.g.map(a => a.map(c => c < 0 ? '.' : c).join('')); }
   if (phase === 'play' && byRound()) o.rd = rInfo();
-  if (phase === 'result') { o.top = G.top; o.win = G.win; o.surv = G.surv; }
+  if (phase === 'result') { o.top = G.top; o.win = G.win; o.sc = G.sc; o.surv = G.surv; }
   for (const h of hosts) out(h, o);
 }
 function tellHosts(o) { for (const h of hosts) out(h, o); }
@@ -389,13 +501,18 @@ function player(ws) {
       else if (prune() >= MAX) return out(ws, { t: 'full' });
       else p = addPlayer(m.name);
       p.ws = ws; p.on = true; ranks();
-      out(ws, { t: 'token', token: p.token }); if (phase === 'play' || phase === 'intro') { enlist(p); sendNotes(ws); } send(p); if (phase !== 'play') sendHosts();
+      out(ws, { t: 'token', token: p.token }); if (phase === 'play' || phase === 'intro') { enlist(p); if (phase === 'play') { sendNotes(ws); if (game === 'paint') giveCells(p); } } send(p); if (phase !== 'play') sendHosts();
     } else if (!p || p.ws !== ws) return;
     else if (m.t === 'tap') tap(p, m.n);
     else if (m.t === 'act') act(p, m);
     else if (m.t === 'mole') mole(p, m);
     else if (m.t === 'sap') sap(p, m);
     else if (m.t === 'com') com(p, m);
+    else if (m.t === 'row') rowBoat(p, m);
+    else if (m.t === 'pole') pole(p, m);
+    else if (m.t === 'con') con(p);
+    else if (m.t === 'vote') vote(p, m.d);
+    else if (m.t === 'pt') paint(p, m);
     else if (m.t === 'ans') { if (phase === 'play' && game === 'quiz' && !G.show && p.r.alive && p.r.ans < 0 && (m.i === 0 || m.i === 1)) { p.r.ans = m.i; send(p); } }
   });
   ws.on('close', () => { if (p && p.ws === ws) { p.ws = null; p.on = false; if (phase !== 'play') sendHosts(); } });

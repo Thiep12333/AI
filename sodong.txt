@@ -1,0 +1,26 @@
+# Trò "Đoán ý số đông". Mỗi dòng: Câu hỏi | Đáp án 1 | Đáp án 2 | Đáp án 3 | Đáp án 4
+# Không có đáp án đúng sai: ai chọn trùng đáp án được nhiều người chọn nhất thì được điểm.
+Bữa sáng ngon nhất là gì? | Phở | Bánh mì | Xôi | Bún chả
+Sáng thứ Hai cần nhất điều gì? | Cà phê | Ngủ thêm | Tiền | Động lực
+Món nào không thể thiếu ngày Tết? | Bánh chưng | Thịt kho | Củ kiệu | Mứt
+Trúng số 1 tỷ, việc đầu tiên là gì? | Gửi tiết kiệm | Đi du lịch | Trả nợ | Giấu không kể ai
+Đi du lịch thích nhất ở đâu? | Biển | Núi | Thành phố lớn | Ở nhà
+Mất gì là hoảng nhất? | Điện thoại | Ví tiền | Chìa khóa | Mạng wifi
+Uống gì khi đi cùng bạn bè? | Trà sữa | Cà phê | Trà đá | Nước ép
+Lý do đi trễ hay dùng nhất? | Tắc đường | Hỏng xe | Ngủ quên | Trời mưa
+Cuối tuần thích làm gì nhất? | Ngủ | Đi chơi | Xem phim | Dọn nhà
+Con vật nào đáng yêu nhất? | Chó | Mèo | Thỏ | Vịt
+Siêu năng lực muốn có nhất? | Bay | Tàng hình | Đọc suy nghĩ | Quay ngược thời gian
+Món ăn vặt số một? | Bánh tráng trộn | Khoai tây chiên | Trái cây dầm | Hạt hướng dương
+Câu nào hay nghe nhất ở chỗ làm? | Em gửi rồi ạ | Để anh xem đã | Họp chút nhé | Gấp nha em
+Mùa nào thích nhất? | Xuân | Hạ | Thu | Đông
+Ăn phở thì cho thêm gì? | Quẩy | Trứng chần | Tương ớt | Chanh
+Mưa thì muốn ăn gì? | Lẩu | Mì gói | Ngô nướng | Cháo nóng
+Buổi trưa ở chỗ làm, bạn làm gì? | Ngủ | Lướt điện thoại | Tám chuyện | Làm tiếp
+Đi hát karaoke, bạn là ai? | Giữ mic | Bấm bài | Vỗ tay | Ngồi ăn
+Quà nào dễ làm người khác vui nhất? | Tiền mặt | Hoa | Đồ ăn | Đồ công nghệ
+Điện thoại còn 1% pin, bạn làm gì? | Tìm sạc | Mượn máy | Tắt máy | Lướt tiếp
+Ai trong nhà nấu ăn ngon nhất? | Mẹ | Bố | Bà | Chính tôi
+Buổi tối hay ngủ lúc mấy giờ? | Trước 22 giờ | 22 đến 23 giờ | 23 đến 24 giờ | Sau nửa đêm
+Trái cây nào ngon nhất? | Xoài | Sầu riêng | Dưa hấu | Vải
+Đi biển mang theo gì đầu tiên? | Kem chống nắng | Đồ bơi | Điện thoại | Đồ ăn

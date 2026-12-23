@@ -1,6 +1,6 @@
 # Hội Làng Sapo
 
-Webgame tiếng Việt cho khoảng 100 người chơi trên điện thoại: kéo co, đua vịt, trâu ngủ trâu thức, ai sống sót.
+Webgame tiếng Việt cho khoảng 100 người chơi trên điện thoại: kéo co, đua vịt, trâu ngủ trâu thức, ai sống sót, đập chuột giữ thóc, canh giờ vớt bánh, oẳn tù tì với Trưởng làng, đoán ý số đông.
 
 - MC mở `/host`: có ngay một phòng với mã 4 số và QR.
 - Người chơi quét QR, nhập tên.

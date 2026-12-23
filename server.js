@@ -6,6 +6,7 @@ const PORT = +process.env.PORT || 3000;
 const MAX = 300;
 const MAX_ROOMS = 40, ROOM_IDLE = 2 * 3600e3;
 const QDEFAULT = fs.readFileSync(path.join(__dirname, 'cauhoi.txt'), 'utf8');
+const MDEFAULT = fs.readFileSync(path.join(__dirname, 'sodong.txt'), 'utf8');
 const FILES = {
   '/': ['play.html', 'text/html; charset=utf-8'], '/host': ['host.html', 'text/html; charset=utf-8'],
   '/qr.js': ['qr.js', 'text/javascript'], '/scene.js': ['scene.js', 'text/javascript; charset=utf-8'],
@@ -31,11 +32,17 @@ const BUFF_TIME = 60000, BUFF_TAPS = 110; // số lần bấm để tới đích
 const GRACE = 1000;               // thời gian kịp dừng tay khi trâu thức
 const Q_TIME = 10000, Q_SHOW = 5000;
 const Q_MAX = 15;                // tối đa số câu mỗi ván (chọn ngẫu nhiên từ bộ câu hỏi)
+const MOLE_TIME = 30000, MOLE_FULL = 45; // đập chuột: số con để đi hết sân
+const CAKE_ROUNDS = 3;           // canh giờ vớt bánh: số nồi
+const RPS_PICK = 6000, RPS_SHOW = 4000, RPS_MAX = 15;
+const MAJ_ROUNDS = 8, MAJ_PICK = 10000, MAJ_SHOW = 5000, MAJ_PTS = [15, 5]; // điểm khi trùng nhóm đông nhất, đông nhì
+const GAMES = ['tug', 'duck', 'buff', 'quiz', 'mole', 'cake', 'rps', 'major'];
+const SIGN = ['Búa', 'Kéo', 'Bao'];
 const MAX_RATE = 15;             // tối đa số lần bấm mỗi giây được tính
 
 /* ---------- Một phòng chơi ---------- */
 function makeRoom(code, key) {
-let qtext = QDEFAULT, seen = Date.now();
+let qtext = QDEFAULT, mtext = MDEFAULT, seen = Date.now();
 const players = new Map();       // token -> người chơi
 const hosts = new Set();
 let phase = 'lobby', game = null, until = 0, G = {}, nextId = 1;
@@ -60,6 +67,75 @@ function deck() {                // xáo ngẫu nhiên, câu chưa hỏi lên tr
     /^(đúng|sai)$/i.test(q.o[0]) || Math.random() < 0.5 ? q : { q: q.q, o: [q.o[1], q.o[0]], c: 1 - q.c });
 }
 
+/* Trò chơi theo lượt: vớt bánh (cake), oẳn tù tì (rps), số đông (major) */
+const byRound = () => game === 'cake' || game === 'rps' || game === 'major';
+const majQs = () => mtext.replace(/^\uFEFF/, '').split(/\r?\n/).map(l => l.trim()).filter(l => l && l[0] !== '#')
+  .map(l => l.split('|').map(s => s.trim())).filter(a => a.length >= 3 && a.length <= 5 && a.every(Boolean)).map(a => ({ q: a[0], o: a.slice(1) }));
+const majAsked = new Set();
+function majDeck() {
+  const all = mix(majQs()); let f = all.filter(q => !majAsked.has(q.q)); if (!f.length) { majAsked.clear(); f = all; }
+  return [...f, ...all.filter(q => !f.includes(q))].slice(0, MAJ_ROUNDS).map(q => ({ q: q.q, o: mix([...q.o]) }));
+}
+function nextR() {
+  const t = now(); G.i++; G.st = 'go'; G.note = '';
+  for (const p of list()) Object.assign(p.r, { ans: -1, ms: 0, hit: false, x: 0, bAt: t + 600 + Math.random() * 4500 });
+  if (game === 'cake') { G.st = 'ready'; G.T = G.Ts[G.i]; until = t + 4000; }
+  if (game === 'rps') until = t + RPS_PICK;
+  if (game === 'major') { majAsked.add(G.qs[G.i].q); G.w = G.qs[G.i].o.map(() => Math.random() ** 2 + 0.1); until = t + MAJ_PICK; }
+}
+function goR() { // nồi bánh bắt đầu tính giờ
+  G.st = 'go'; G.t0 = now(); until = G.t0 + G.T * 1000 + 4000;
+  for (const p of list()) p.r.bAt = G.t0 + G.T * 1000 + (Math.random() + Math.random() + Math.random() - 1.5) * 2600;
+}
+const sec = ms => (ms / 1000).toFixed(2).replace('.', ',');
+function showR() {
+  G.st = 'show'; const a = active().filter(p => p.r.alive);
+  if (game === 'cake') {
+    let best = null; until = now() + 6000;
+    for (const p of a) { const r = p.r, T = G.T * 1000; r.e = r.ans < 0 ? 5000 : Math.min(5000, Math.abs(r.ms - T)); r.err += r.e; r.x = r.ans < 0 ? 0.02 : Math.max(0.03, Math.min(0.97, 0.5 + (r.ms - T) / 8000)); if (r.ans >= 0 && (!best || r.e < best.r.e)) best = p; }
+    for (const p of list()) if (!a.includes(p)) p.r.err += 5000;
+    if (best) { best.r.hit = true; G.note = `Chuẩn nhất: ${best.name}, lệch ${sec(best.r.e)} giây`; } else G.note = 'Không ai vớt bánh, bánh nhừ hết rồi!';
+  }
+  if (game === 'rps') {
+    until = now() + RPS_SHOW; const c = G.chief = crypto.randomInt(0, 3);
+    const stay = a.filter(p => p.r.ans >= 0 && (p.r.ans === c || (p.r.ans + 1) % 3 === c));
+    for (const p of stay) p.r.ok++;
+    if (!stay.length && a.length) G.note = 'Trưởng làng thắng tất cả! Cả làng được chơi lại.';
+    else { for (const p of list()) if (p.r.alive && !stay.includes(p)) { p.r.alive = false; p.r.out = G.i; } G.note = `Trưởng làng ra ${SIGN[c]}: ${a.length - stay.length} người bị loại, còn ${stay.length}`; }
+  }
+  if (game === 'major') {
+    until = now() + MAJ_SHOW; const o = G.qs[G.i].o;
+    G.cnt = o.map((_, k) => a.filter(p => p.r.ans === k).length);
+    const lv = [...new Set(G.cnt.filter(Boolean))].sort((x, y) => y - x);
+    G.lv = G.cnt.map(c => c ? lv.indexOf(c) : -1);
+    for (const p of a) if (p.r.ans >= 0) { const k = G.lv[p.r.ans]; p.r.e = MAJ_PTS[k] || 0; p.r.ok += p.r.e; p.r.hit = k === 0; } else p.r.e = 0;
+    G.note = lv.length ? 'Số đông chọn: ' + o.filter((_, k) => G.lv[k] === 0).join(' và ') : 'Chưa có ai chọn!';
+  }
+}
+function lastR() {
+  if (game === 'rps') return G.i + 1 >= RPS_MAX || (!G.solo && active().filter(p => p.r.alive).length <= 1);
+  return G.i + 1 >= G.n;
+}
+function act(p, m) { // người chơi chọn trong lượt
+  const r = p.r; if (phase !== 'play' || !byRound() || G.st !== 'go' || !r.alive || r.ans >= 0) return;
+  if (game === 'cake') { const el = now() - G.t0; r.ms = Number.isFinite(m.ms) && Math.abs(m.ms - el) < 2500 ? Math.max(0, m.ms) : el; r.ans = 0; }
+  else { const n = game === 'rps' ? 3 : G.qs[G.i].o.length; if (!Number.isInteger(m.i) || m.i < 0 || m.i >= n) return; r.ans = m.i; }
+  r.taps++; send(p);
+}
+function rInfo() {
+  const o = { i: G.i + 1, n: G.n, st: G.st, note: G.note };
+  if (game === 'cake') { o.T = G.T; if (G.st === 'go') o.el = now() - G.t0; }
+  if (game === 'rps' && G.st === 'show') o.chief = G.chief;
+  if (game === 'major') { o.q = G.qs[G.i].q; o.o = G.qs[G.i].o; if (G.st === 'show') { o.cnt = G.cnt; o.lv = G.lv; } }
+  return o;
+}
+function mole(p, m) { // số chuột và gà vừa đập
+  if (phase !== 'play' || game !== 'mole') return; const t = now(), r = p.r;
+  r.budget = Math.min(8, r.budget + (t - r.bt) / 1000 * 6); r.bt = t;
+  const g = Math.min(Math.max(0, m.g | 0), Math.floor(r.budget)), b = Math.min(9, Math.max(0, m.b | 0)); r.budget -= g;
+  r.taps += g + b; r.ok = Math.max(0, r.ok + g - 2 * b); r.x = Math.min(1, r.ok / MOLE_FULL);
+}
+
 /* Danh sách nhân vật của ván đang chơi, để điện thoại vẽ lại diễn biến */
 let roster = [];
 const row = p => [p.id, p.name, p.team];
@@ -82,17 +158,19 @@ function addPlayer(name, bot) {
   let n = name, i = 2; while (used.has(n)) n = name + ' ' + i++;
   const c = [0, 0]; for (const p of active()) c[p.team]++;
   const p = { id: nextId++, token: crypto.randomBytes(12).toString('hex'), name: n, team: c[0] <= c[1] ? 0 : 1, ws: null, on: true, bot: !!bot, score: 0, r: null };
-  p.r = fresh(p, phase !== 'intro');
+  p.r = fresh(p, phase === 'play' && (game === 'quiz' || game === 'rps'));
+  if (phase === 'play' && game === 'cake') p.r.err = 5000 * (G.i + (G.st === 'show' ? 1 : 0));
   players.set(p.token, p);
   return p;
 }
 function fresh(p, late) {
-  return { x: 0, taps: 0, fin: 0, caught: 0, hit: false, alive: !late, out: -1, ans: -1, ok: 0, pts: 0, rank: 0, budget: MAX_RATE, bt: now(), skill: 4 + Math.random() * 5, acc: 0 };
+  return { x: 0, taps: 0, fin: 0, caught: 0, hit: false, alive: !late, out: -1, ans: -1, ok: 0, ms: 0, e: 0, err: 0, pts: 0, rank: 0, budget: MAX_RATE, bt: now(), skill: 4 + Math.random() * 5, acc: 0 };
 }
 
 function start(g) {
   if (phase === 'play' || phase === 'intro' || active().length < 1) return;
   if (g === 'quiz' && !questions().length) return tellHosts({ t: 'msg', m: 'Chưa có câu hỏi hợp lệ. Bấm "Sửa câu hỏi" để thêm.' });
+  if (g === 'major' && !majQs().length) return tellHosts({ t: 'msg', m: 'Chưa có câu hợp lệ cho trò số đông. Bấm "Sửa câu số đông" để thêm.' });
   game = g; phase = 'intro'; until = now() + INTRO; G = {};
   for (const p of list()) p.r = fresh(p, false);
   roster = active(); for (const p of roster) sendRoster(p);
@@ -104,6 +182,10 @@ function play() {
   if (game === 'duck') { G = { fin: 0 }; until = t + DUCK_TIME; }
   if (game === 'buff') { G = { fin: 0, red: false, next: t + 3500, check: 0 }; until = t + BUFF_TIME; }
   if (game === 'quiz') { G = { qs: deck(), i: -1, show: false, solo: active().length < 2 }; nextQ(); }
+  if (game === 'mole') { G = {}; until = t + MOLE_TIME; }
+  if (game === 'cake') { G = { i: -1, n: CAKE_ROUNDS, Ts: mix([5, 6, 7, 8, 9, 10, 11, 12]).slice(0, CAKE_ROUNDS) }; nextR(); }
+  if (game === 'rps') { G = { i: -1, n: RPS_MAX, solo: active().length < 2 }; nextR(); }
+  if (game === 'major') { const qs = majDeck(); G = { i: -1, n: qs.length, qs }; nextR(); }
   push();
 }
 function nextQ() {
@@ -130,17 +212,27 @@ function finish() {
     all.sort((a, b) => b.r.alive - a.r.alive || b.r.ok - a.r.ok);
     all.forEach((p, i) => { p.r.rank = i + 1; p.r.pts = p.r.ok * 10 + (p.r.alive ? 100 : 0); });
     G.surv = all.filter(p => p.r.alive).length;
+  } else if (game === 'rps') {
+    all.sort((a, b) => b.r.alive - a.r.alive || b.r.ok - a.r.ok);
+    all.forEach((p, i) => { p.r.rank = i + 1; p.r.pts = p.r.ok * 10 + (p.r.alive && p.r.ok ? 100 : 0); });
+    G.surv = all.filter(p => p.r.alive).length;
+  } else if (game === 'major') {
+    all.sort((a, b) => b.r.ok - a.r.ok);
+    all.forEach((p, i) => { p.r.rank = i + 1; p.r.pts = p.r.ok; });
+  } else if (game === 'mole' || game === 'cake') {
+    if (game === 'mole') all.sort((a, b) => b.r.ok - a.r.ok); else all.sort((a, b) => !!b.r.taps - !!a.r.taps || a.r.err - b.r.err);
+    all.forEach((p, i) => { p.r.rank = i + 1; p.r.pts = (game === 'mole' ? p.r.ok : p.r.taps) > 0 ? Math.max(10, 100 - i * 2) : 0; });
   } else {
     all.sort((a, b) => (a.r.fin || 1e9) - (b.r.fin || 1e9) || b.r.x - a.r.x);
     all.forEach((p, i) => { p.r.rank = i + 1; p.r.pts = p.r.x > 0 ? Math.max(10, 100 - i * 2) : 0; });
   }
   for (const p of all) p.score += p.r.pts;
-  G.top = all.slice(0, 5).map(p => ({ name: p.name, team: p.team, pts: p.r.pts, d: game === 'tug' ? p.r.taps + ' lần kéo' : game === 'quiz' ? p.r.ok + ' câu đúng' : p.r.fin ? 'về đích' : Math.round(p.r.x * 100) + '%' }));
+  G.top = all.slice(0, 5).map(p => ({ name: p.name, team: p.team, pts: p.r.pts, d: game === 'tug' ? p.r.taps + ' lần kéo' : game === 'quiz' ? p.r.ok + ' câu đúng' : game === 'mole' ? p.r.ok + ' con chuột' : game === 'cake' ? 'lệch tổng ' + sec(p.r.err) + ' giây' : game === 'rps' ? 'qua ' + p.r.ok + ' lượt' : game === 'major' ? 'hợp ý làng' : p.r.fin ? 'về đích' : Math.round(p.r.x * 100) + '%' }));
   push();
 }
 
 function tap(p, n) {
-  if (phase !== 'play' || game === 'quiz' || p.r.fin) return;
+  if (phase !== 'play' || !['tug', 'duck', 'buff'].includes(game) || p.r.fin) return;
   const t = now(), r = p.r;
   r.budget = Math.min(MAX_RATE, r.budget + (t - r.bt) / 1000 * MAX_RATE); r.bt = t;
   n = Math.min(Math.max(0, n | 0), Math.floor(r.budget)); if (!n) return;
@@ -177,6 +269,12 @@ const timer = setInterval(() => {
       }
       if (t >= until || active().every(p => p.r.fin)) return finish();
     }
+    if (game === 'mole' && t >= until) return finish();
+    if (byRound()) {
+      if (G.st === 'ready' && t >= until) { goR(); push(); sendWorld(); }
+      else if (G.st === 'go' && (t >= until || active().every(p => !p.r.alive || p.r.ans >= 0))) { showR(); push(); sendWorld(); }
+      else if (G.st === 'show' && t >= until) { if (lastR()) return finish(); nextR(); push(); sendWorld(); }
+    }
     if (game === 'quiz') {
       if (!G.show && (t >= until || active().every(p => !p.r.alive || p.r.ans >= 0))) { reveal(); push(); sendWorld(); }
       else if (G.show && t >= until) {
@@ -184,7 +282,7 @@ const timer = setInterval(() => {
         nextQ(); push();
       }
     }
-    if (phase === 'play' && beat % (game === 'quiz' ? 10 : 2) === 0) sendWorld();
+    if (phase === 'play' && beat % (game === 'quiz' || byRound() ? 5 : 2) === 0) sendWorld();
     if (beat % 5 === 0) for (const p of active()) send(p);
   }
   if (phase === 'play' || beat % 10 === 0) sendHosts();
@@ -192,6 +290,12 @@ const timer = setInterval(() => {
 
 function bot(p, t) {
   const r = p.r;
+  if (game === 'mole') { r.acc += r.skill * DT / 1000 * 0.2 * (0.5 + Math.random()); if (r.acc >= 1) { r.acc--; mole(p, Math.random() < 0.07 ? { b: 1 } : { g: 1 }); } }
+  if (byRound() && G.st === 'go' && r.alive && r.ans < 0 && t > r.bAt) {
+    let i = Math.random() * 3 | 0;
+    if (game === 'major') { let x = Math.random() * G.w.reduce((a, b) => a + b, 0); i = 0; while (i < G.w.length - 1 && (x -= G.w[i]) > 0) i++; }
+    act(p, { i });
+  }
   if (game === 'tug' || game === 'duck' || (game === 'buff' && !G.red)) { r.acc += r.skill * DT / 1000 * (0.5 + Math.random()); const n = Math.floor(r.acc); r.acc -= n; if (n) tap(p, n); }
   if (game === 'buff' && G.red && t < G.check + 300 && Math.random() < 0.05) tap(p, 1);
   if (game === 'quiz' && !G.show && r.alive && r.ans < 0 && t > r.bAt) r.ans = Math.random() < 0.68 ? G.qs[G.i].c : 1 - G.qs[G.i].c;
@@ -207,6 +311,8 @@ function send(p) {
   const o = { t: 's', id: p.id, on: active().length, phase, game, left: Math.max(0, until - now()), name: p.name, team: p.team, tn: teams[p.team], score: p.score, place: rankMap.get(p.id), n: list().filter(q => q.on || q.score).length, x: r.x, taps: r.taps, fin: r.fin, caught: r.caught, hit: r.hit, alive: r.alive, ans: r.ans, pts: r.pts, rank: r.rank };
   if (phase === 'play' && game === 'buff') o.red = G.red;
   if (phase === 'play' && game === 'quiz') { o.quiz = qInfo(); o.lost = r.out === G.i; o.ok = r.ok; }
+  if (game === 'mole') o.ok = r.ok;
+  if (phase === 'play' && byRound()) { o.rd = rInfo(); o.lost = r.out === G.i; o.ok = r.ok; o.ms = r.ms; o.e = r.e; }
   if (phase === 'result') { o.win = G.win; o.top = G.top; }
   out(p.ws, o);
 }
@@ -218,6 +324,7 @@ function sendHosts() {
   if (phase === 'play' && game === 'tug') o.pos = G.pos;
   if (phase === 'play' && game === 'buff') o.red = G.red;
   if (phase === 'play' && game === 'quiz') o.quiz = qInfo();
+  if (phase === 'play' && byRound()) o.rd = rInfo();
   if (phase === 'result') { o.top = G.top; o.win = G.win; o.surv = G.surv; }
   for (const h of hosts) out(h, o);
 }
@@ -228,7 +335,7 @@ function push() { ranks(); for (const p of active()) send(p); sendHosts(); }
 function prune() { if (players.size >= MAX) for (const p of list()) if (!p.on && !p.score && phase === 'lobby') players.delete(p.token); return players.size; }
 function drop(p) { out(p.ws, { t: 'kicked' }); players.delete(p.token); if (p.ws) p.ws.close(4002); }
 function hostMsg(ws, m) {
-  if (m.t === 'start' && ['tug', 'duck', 'buff', 'quiz'].includes(m.g)) start(m.g);
+  if (m.t === 'start' && GAMES.includes(m.g)) start(m.g);
   if (m.t === 'stop' && phase === 'play') finish();
   if (m.t === 'lobby' && (phase === 'result' || phase === 'final')) { phase = 'lobby'; push(); }
   if (m.t === 'final' && (phase === 'lobby' || phase === 'result')) { phase = 'final'; push(); }
@@ -237,8 +344,8 @@ function hostMsg(ws, m) {
   if (m.t === 'nobots' && phase !== 'play' && phase !== 'intro') { for (const p of list()) if (p.bot) players.delete(p.token); push(); }
   if (m.t === 'kick') { const p = list().find(p => p.id === m.id); if (p) { drop(p); push(); } }
   if (m.t === 'team' && (m.i === 0 || m.i === 1)) { teams[m.i] = String(m.v || '').replace(/[\p{C}<>]/gu, '').trim().slice(0, 18) || ['Đội Đỏ', 'Đội Xanh'][m.i]; push(); }
-  if (m.t === 'getq') out(ws, { t: 'q', text: qtext });
-  if (m.t === 'setq' && typeof m.text === 'string') { qtext = m.text.slice(0, 60000); out(ws, { t: 'msg', m: 'Đã lưu. Có ' + questions().length + ' câu hỏi hợp lệ.' }); }
+  if (m.t === 'getq') out(ws, { t: 'q', k: m.k === 'm' ? 'm' : 'q', text: m.k === 'm' ? mtext : qtext });
+  if (m.t === 'setq' && typeof m.text === 'string') { if (m.k === 'm') mtext = m.text.slice(0, 60000); else qtext = m.text.slice(0, 60000); out(ws, { t: 'msg', m: 'Đã lưu. Có ' + (m.k === 'm' ? majQs() : questions()).length + ' câu hợp lệ.' }); }
 }
 function player(ws) {
   let p = null;
@@ -254,6 +361,8 @@ function player(ws) {
       out(ws, { t: 'token', token: p.token }); if (phase === 'play' || phase === 'intro') enlist(p); send(p); if (phase !== 'play') sendHosts();
     } else if (!p || p.ws !== ws) return;
     else if (m.t === 'tap') tap(p, m.n);
+    else if (m.t === 'act') act(p, m);
+    else if (m.t === 'mole') mole(p, m);
     else if (m.t === 'ans') { if (phase === 'play' && game === 'quiz' && !G.show && p.r.alive && p.r.ans < 0 && (m.i === 0 || m.i === 1)) { p.r.ans = m.i; send(p); } }
   });
   ws.on('close', () => { if (p && p.ws === ws) { p.ws = null; p.on = false; if (phase !== 'play') sendHosts(); } });

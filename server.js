@@ -36,7 +36,10 @@ const MOLE_TIME = 30000, MOLE_FULL = 45; // đập chuột: số con để đi h
 const CAKE_ROUNDS = 3;           // canh giờ vớt bánh: số nồi
 const RPS_PICK = 6000, RPS_SHOW = 4000, RPS_MAX = 15;
 const MAJ_ROUNDS = 8, MAJ_PICK = 10000, MAJ_SHOW = 5000, MAJ_PTS = [15, 5]; // điểm khi trùng nhóm đông nhất, đông nhì
-const GAMES = ['tug', 'duck', 'buff', 'quiz', 'mole', 'cake', 'rps', 'major'];
+const SAP_TIME = 45000;          // nhảy sạp
+const SAP_GAP = [900, 430];      // khoảng cách giữa hai nhịp (ms): lúc đầu và lúc cuối
+const COM_TIME = 45000, COM_FULL = 27000; // thổi cơm: tổng thời gian, và số ms giữ đúng lửa để cơm chín
+const GAMES = ['tug', 'duck', 'buff', 'quiz', 'mole', 'cake', 'rps', 'major', 'sap', 'com'];
 const SIGN = ['Búa', 'Kéo', 'Bao'];
 const MAX_RATE = 15;             // tối đa số lần bấm mỗi giây được tính
 
@@ -136,6 +139,27 @@ function mole(p, m) { // số chuột và gà vừa đập
   r.taps += g + b; r.ok = Math.max(0, r.ok + g - 2 * b); r.x = Math.min(1, r.ok / MOLE_FULL);
 }
 
+/* Nhảy sạp: danh sách nhịp [thời điểm, chân 0 trái / 1 phải], gửi một lần đầu ván */
+function sapNotes() {
+  const n = []; let t = 2600, a = -1, same = 0;
+  while (t < SAP_TIME - 2500) {
+    let s = Math.random() * 2 | 0; if (s === a && ++same > 1) { s = 1 - s; } if (s !== a) same = 0; a = s;
+    n.push([Math.round(t), s]); t += SAP_GAP[0] + (SAP_GAP[1] - SAP_GAP[0]) * t / SAP_TIME;
+  }
+  return n;
+}
+function sendNotes(ws) { if (game === 'sap' && G.notes) out(ws, { t: 'notes', n: G.notes }); }
+function sap(p, m) { // điểm nhịp và số lần bị kẹp chân
+  if (phase !== 'play' || game !== 'sap') return; const r = p.r, el = now() - G.t0 + 500;
+  const cap = 2 * G.notes.filter(n => n[0] <= el).length, miss = Math.max(0, m.m | 0);
+  r.ok = Math.min(cap, r.ok + Math.max(0, m.p | 0)); r.taps++; r.hit = miss > 0; r.x = Math.min(1, r.ok / (2 * G.notes.length));
+}
+function com(p, m) { // thêm số ms giữ lửa đúng vùng; h: đang cháy khét
+  if (phase !== 'play' || game !== 'com' || p.r.fin) return; const r = p.r, el = now() - G.t0;
+  r.taps++; r.hit = !!m.h; r.ok = Math.min(el + 300, r.ok + Math.min(1000, Math.max(0, +m.ms || 0))); r.x = Math.min(1, r.ok / COM_FULL);
+  if (r.x >= 1) { r.fin = ++G.fin; r.hit = false; send(p); }
+}
+
 /* Danh sách nhân vật của ván đang chơi, để điện thoại vẽ lại diễn biến */
 let roster = [];
 const row = p => [p.id, p.name, p.team];
@@ -183,6 +207,8 @@ function play() {
   if (game === 'buff') { G = { fin: 0, red: false, next: t + 3500, check: 0 }; until = t + BUFF_TIME; }
   if (game === 'quiz') { G = { qs: deck(), i: -1, show: false, solo: active().length < 2 }; nextQ(); }
   if (game === 'mole') { G = {}; until = t + MOLE_TIME; }
+  if (game === 'sap') { G = { t0: t, notes: sapNotes() }; until = t + SAP_TIME; for (const p of active()) sendNotes(p.ws); for (const h of hosts) sendNotes(h); }
+  if (game === 'com') { G = { t0: t, fin: 0 }; until = t + COM_TIME; }
   if (game === 'cake') { G = { i: -1, n: CAKE_ROUNDS, Ts: mix([5, 6, 7, 8, 9, 10, 11, 12]).slice(0, CAKE_ROUNDS) }; nextR(); }
   if (game === 'rps') { G = { i: -1, n: RPS_MAX, solo: active().length < 2 }; nextR(); }
   if (game === 'major') { const qs = majDeck(); G = { i: -1, n: qs.length, qs }; nextR(); }
@@ -219,15 +245,15 @@ function finish() {
   } else if (game === 'major') {
     all.sort((a, b) => b.r.ok - a.r.ok);
     all.forEach((p, i) => { p.r.rank = i + 1; p.r.pts = p.r.ok; });
-  } else if (game === 'mole' || game === 'cake') {
-    if (game === 'mole') all.sort((a, b) => b.r.ok - a.r.ok); else all.sort((a, b) => !!b.r.taps - !!a.r.taps || a.r.err - b.r.err);
-    all.forEach((p, i) => { p.r.rank = i + 1; p.r.pts = (game === 'mole' ? p.r.ok : p.r.taps) > 0 ? Math.max(10, 100 - i * 2) : 0; });
+  } else if (game === 'mole' || game === 'cake' || game === 'sap') {
+    if (game !== 'cake') all.sort((a, b) => b.r.ok - a.r.ok); else all.sort((a, b) => !!b.r.taps - !!a.r.taps || a.r.err - b.r.err);
+    all.forEach((p, i) => { p.r.rank = i + 1; p.r.pts = (game === 'cake' ? p.r.taps : p.r.ok) > 0 ? Math.max(10, 100 - i * 2) : 0; });
   } else {
     all.sort((a, b) => (a.r.fin || 1e9) - (b.r.fin || 1e9) || b.r.x - a.r.x);
     all.forEach((p, i) => { p.r.rank = i + 1; p.r.pts = p.r.x > 0 ? Math.max(10, 100 - i * 2) : 0; });
   }
   for (const p of all) p.score += p.r.pts;
-  G.top = all.slice(0, 5).map(p => ({ name: p.name, team: p.team, pts: p.r.pts, d: game === 'tug' ? p.r.taps + ' lần kéo' : game === 'quiz' ? p.r.ok + ' câu đúng' : game === 'mole' ? p.r.ok + ' con chuột' : game === 'cake' ? 'lệch tổng ' + sec(p.r.err) + ' giây' : game === 'rps' ? 'qua ' + p.r.ok + ' lượt' : game === 'major' ? 'hợp ý làng' : p.r.fin ? 'về đích' : Math.round(p.r.x * 100) + '%' }));
+  G.top = all.slice(0, 5).map(p => ({ name: p.name, team: p.team, pts: p.r.pts, d: game === 'tug' ? p.r.taps + ' lần kéo' : game === 'quiz' ? p.r.ok + ' câu đúng' : game === 'mole' ? p.r.ok + ' con chuột' : game === 'cake' ? 'lệch tổng ' + sec(p.r.err) + ' giây' : game === 'rps' ? 'qua ' + p.r.ok + ' lượt' : game === 'major' ? 'hợp ý làng' : game === 'sap' ? p.r.ok + ' điểm nhịp' : game === 'com' ? (p.r.fin ? 'cơm chín thứ ' + p.r.fin : 'chín ' + Math.round(p.r.x * 100) + '%') : p.r.fin ? 'về đích' : Math.round(p.r.x * 100) + '%' }));
   push();
 }
 
@@ -269,7 +295,8 @@ const timer = setInterval(() => {
       }
       if (t >= until || active().every(p => p.r.fin)) return finish();
     }
-    if (game === 'mole' && t >= until) return finish();
+    if ((game === 'mole' || game === 'sap') && t >= until) return finish();
+    if (game === 'com' && (t >= until || active().every(p => p.r.fin))) return finish();
     if (byRound()) {
       if (G.st === 'ready' && t >= until) { goR(); push(); sendWorld(); }
       else if (G.st === 'go' && (t >= until || active().every(p => !p.r.alive || p.r.ans >= 0))) { showR(); push(); sendWorld(); }
@@ -291,6 +318,8 @@ const timer = setInterval(() => {
 function bot(p, t) {
   const r = p.r;
   if (game === 'mole') { r.acc += r.skill * DT / 1000 * 0.2 * (0.5 + Math.random()); if (r.acc >= 1) { r.acc--; mole(p, Math.random() < 0.07 ? { b: 1 } : { g: 1 }); } }
+  if (game === 'sap') { const k = G.notes.filter(n => n[0] <= t - G.t0).length; if (k > r.e) { r.e = k; const q = Math.random() * 12 < r.skill; sap(p, q ? { p: Math.random() * 10 < r.skill ? 2 : 1 } : { m: 1 }); } }
+  if (game === 'com' && Math.random() < 0.25 + r.skill * 0.06) com(p, { ms: DT, h: Math.random() < 0.05 });
   if (byRound() && G.st === 'go' && r.alive && r.ans < 0 && t > r.bAt) {
     let i = Math.random() * 3 | 0;
     if (game === 'major') { let x = Math.random() * G.w.reduce((a, b) => a + b, 0); i = 0; while (i < G.w.length - 1 && (x -= G.w[i]) > 0) i++; }
@@ -311,7 +340,8 @@ function send(p) {
   const o = { t: 's', id: p.id, on: active().length, phase, game, left: Math.max(0, until - now()), name: p.name, team: p.team, tn: teams[p.team], score: p.score, place: rankMap.get(p.id), n: list().filter(q => q.on || q.score).length, x: r.x, taps: r.taps, fin: r.fin, caught: r.caught, hit: r.hit, alive: r.alive, ans: r.ans, pts: r.pts, rank: r.rank };
   if (phase === 'play' && game === 'buff') o.red = G.red;
   if (phase === 'play' && game === 'quiz') { o.quiz = qInfo(); o.lost = r.out === G.i; o.ok = r.ok; }
-  if (game === 'mole') o.ok = r.ok;
+  if (game === 'mole' || game === 'sap') o.ok = r.ok;
+  if (phase === 'play' && (game === 'sap' || game === 'com')) { o.el = now() - G.t0; o.full = COM_FULL; }
   if (phase === 'play' && byRound()) { o.rd = rInfo(); o.lost = r.out === G.i; o.ok = r.ok; o.ms = r.ms; o.e = r.e; }
   if (phase === 'result') { o.win = G.win; o.top = G.top; }
   out(p.ws, o);
@@ -324,6 +354,7 @@ function sendHosts() {
   if (phase === 'play' && game === 'tug') o.pos = G.pos;
   if (phase === 'play' && game === 'buff') o.red = G.red;
   if (phase === 'play' && game === 'quiz') o.quiz = qInfo();
+  if (phase === 'play' && game === 'sap') o.el = now() - G.t0;
   if (phase === 'play' && byRound()) o.rd = rInfo();
   if (phase === 'result') { o.top = G.top; o.win = G.win; o.surv = G.surv; }
   for (const h of hosts) out(h, o);
@@ -358,18 +389,20 @@ function player(ws) {
       else if (prune() >= MAX) return out(ws, { t: 'full' });
       else p = addPlayer(m.name);
       p.ws = ws; p.on = true; ranks();
-      out(ws, { t: 'token', token: p.token }); if (phase === 'play' || phase === 'intro') enlist(p); send(p); if (phase !== 'play') sendHosts();
+      out(ws, { t: 'token', token: p.token }); if (phase === 'play' || phase === 'intro') { enlist(p); sendNotes(ws); } send(p); if (phase !== 'play') sendHosts();
     } else if (!p || p.ws !== ws) return;
     else if (m.t === 'tap') tap(p, m.n);
     else if (m.t === 'act') act(p, m);
     else if (m.t === 'mole') mole(p, m);
+    else if (m.t === 'sap') sap(p, m);
+    else if (m.t === 'com') com(p, m);
     else if (m.t === 'ans') { if (phase === 'play' && game === 'quiz' && !G.show && p.r.alive && p.r.ans < 0 && (m.i === 0 || m.i === 1)) { p.r.ans = m.i; send(p); } }
   });
   ws.on('close', () => { if (p && p.ws === ws) { p.ws = null; p.on = false; if (phase !== 'play') sendHosts(); } });
 }
 function host(ws, addrs) {
   hosts.add(ws); ws.on('close', () => hosts.delete(ws));
-  out(ws, { t: 'hello', code, key, addrs }); sendHosts();
+  out(ws, { t: 'hello', code, key, addrs }); if (phase === 'play') sendNotes(ws); sendHosts();
   ws.on('message', d => { try { hostMsg(ws, JSON.parse(d)); } catch {} });
 }
 return { key, host, player,
